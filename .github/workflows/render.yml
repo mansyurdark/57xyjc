@@ -1,0 +1,87 @@
+# Render video di GitHub Actions — 4 potongan paralel
+# Cara pakai: Actions → Render → Run workflow → isi nama folder proyek dan durasi.
+name: Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      proyek:
+        description: "Nama folder proyek (mis. p1)"
+        required: true
+        default: "p1"
+      durasi:
+        description: "Durasi total video (detik)"
+        required: true
+        default: "60"
+
+jobs:
+  render-chunk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pasang ffmpeg
+        # Runner ubuntu-26.04 tidak membawa ffmpeg.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Periksa Chrome & ffmpeg
+        run: |
+          google-chrome --version
+          ffmpeg -version | head -1
+          python3 --version
+
+      - name: Render potongan ${{ matrix.chunk }} (15 detik, tanpa audio)
+        env:
+          MF_PORT: 9333
+        run: |
+          DARI=$(( ${{ matrix.chunk }} * 15 ))
+          SAMPAI=$(( DARI + 15 ))
+          echo "chunk ${{ matrix.chunk }}: detik $DARI sampai $SAMPAI"
+          python3 render.py render "${{ inputs.proyek }}" \
+            --dari "$DARI" --sampai "$SAMPAI" \
+            --tanpa-audio --out "part-0${{ matrix.chunk }}.mp4"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.chunk }}
+          path: ${{ inputs.proyek }}/part-0${{ matrix.chunk }}.mp4
+          retention-days: 7
+
+  gabung:
+    needs: render-chunk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pasang ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Periksa Chrome & ffmpeg
+        run: |
+          google-chrome --version
+          ffmpeg -version | head -1
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          merge-multiple: false
+
+      - name: Gabung 4 potongan + campur audio VO
+        env:
+          MF_PORT: 9333
+        run: |
+          ls -lh parts/part-*/part-*.mp4
+          python3 gabung.py "${{ inputs.proyek }}" "${{ inputs.durasi }}" parts "${{ inputs.proyek }}.mp4"
+          ls -lh "${{ inputs.proyek }}.mp4"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-jadi
+          path: ${{ inputs.proyek }}.mp4
+          retention-days: 7
