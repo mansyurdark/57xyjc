@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bagaimana Piramida Giza dibangun?</title>
+<!-- Video · mesin adegan. File ini DIRAKIT oleh `python3 scripts/render.py rakit <proyek>`
+     dari scene.html + assets/mesin/core.html. Jangan edit index.html langsung: edit scene.html lalu rakit ulang.
+     Buka di browser: autoplay + loop. ?debug=1 = penggeser waktu · ?t=4.2 = berhenti di detik 4,2 ·
+     ?clean=1 = diam untuk render. Tombol: R = ulang, Spasi = jeda. -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Figtree:wght@800&display=swap">
+<script src="three.min.js"></script>
+<style>
+/* ── tampilan teks: TANPA kotak. Kontras dari bayangan berlapis + "selubung" gradien gelap lokal ── */
+#stage{background:#0b121b}
+#gl{position:absolute;left:0;top:0;display:block}
+.selubung{position:absolute;left:-140px;width:1360px;height:560px;pointer-events:none;z-index:5;opacity:0;
+  background:radial-gradient(ellipse 50% 44% at 50% 50%,rgba(7,11,18,.62),rgba(7,11,18,0) 100%)}
+.judul{position:absolute;left:0;width:100%;text-align:center;z-index:6;opacity:0;padding:0 90px;
+  font:600 108px/1.05 'Cormorant Garamond',serif;color:#FFF4E2;letter-spacing:.06em;
+  text-shadow:0 4px 4px rgba(6,9,15,.85),0 0 34px rgba(6,9,15,.7),0 0 90px rgba(255,180,110,.28)}
+.judul small{display:block;margin-top:18px;font:600 52px/1 'Cormorant Garamond',serif;letter-spacing:.3em;color:#FFD9A6}
+#gelap{position:absolute;inset:0;background:#04070c;opacity:0;pointer-events:none;z-index:9}
+</style>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1080px;height:1920px;transform-origin:50% 50%;overflow:hidden;-webkit-font-smoothing:antialiased}
+#stage *{box-sizing:border-box}
+.abs{position:absolute}
+.wd{display:inline-block;white-space:nowrap}.wi{display:inline-block;will-change:transform}
+#grain{position:absolute;inset:-64px;pointer-events:none;z-index:90;mix-blend-mode:overlay;opacity:0}
+#mfSub{position:absolute;left:0;top:0;width:100%;pointer-events:none;z-index:80;text-align:center}
+#mfSub .sw{display:inline-block;margin:0 .14em;transform-origin:50% 85%}
+#mfLab{position:absolute;inset:0;pointer-events:none;z-index:70;overflow:visible}
+#dbg{position:fixed;left:0;right:0;bottom:0;display:none;gap:10px;align-items:center;padding:8px 12px;background:rgba(0,0,0,.75);color:#fff;font:13px/1 monospace;z-index:999}
+#dbg input{flex:1}
+</style>
+</head>
+<body>
+<div id="stage">
+<div class="selubung" id="vJudul"></div>
+<div class="selubung" id="vSub"></div>
+<div class="judul" id="tJudul">PIRAMIDA GIZA<small>±2600 SM</small></div>
+<div id="gelap"></div>
+<svg id="mfLab" viewBox="0 0 1080 1920"></svg>
+<div id="mfSub"></div>
+<div id="grain"></div>
+</div>
+<div id="dbg"><button id="dPlay">⏯</button><input id="dScrub" type="range" min="0" max="1000" value="0"><span id="dClock">0.00</span></div>
+<script src="gsap.min.js"></script>
+<script src="kata.js" onerror="window.KATA=window.KATA||null"></script>
+<script>
+/* ================= MESIN VIDEO =================
+   Aturan emas: semua gerak adalah fungsi dari waktu t (detik). Jangan pakai Date, performance.now,
+   requestAnimationFrame, setTimeout, atau Math.random tanpa benih: render MP4 = lompat ke tiap frame. */
+window.__errs=[];addEventListener('error',e=>__errs.push(String(e.message)));addEventListener('unhandledrejection',e=>__errs.push('Promise: '+String(e.reason&&e.reason.stack||e.reason)));
+const W=1080,H=1920,RASIO='9:16',TEGAK=H>W,q=new URLSearchParams(location.search);
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+function fit(){const s=Math.min(innerWidth/W,innerHeight/H);$('#stage').style.transform=`translate(-50%,-50%) scale(${s})`;}
+addEventListener('resize',fit);fit();
+
+/* ---------- matematika kecil ---------- */
+const lerp=(a,b,k)=>a+(b-a)*k,clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const sstep=(a,b,x)=>{const k=clamp((x-a)/(b-a));return k*k*(3-2*k);};
+const seg=(t,a,b)=>clamp((t-a)/(b-a));                 // 0..1 di rentang [a,b]
+const E={lin:k=>k,out:k=>1-Math.pow(1-k,3),in:k=>k*k*k,io:k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2,
+  s:k=>k*k*(3-2*k),ox:k=>k>=1?1:1-Math.pow(2,-10*k),
+  back:k=>{const c1=1.6,c3=c1+1;return 1+c3*Math.pow(k-1,3)+c1*Math.pow(k-1,2);},
+  pegas:k=>k>=1?1:1-Math.exp(-6*k)*Math.cos(12*k)};
+const nz=(t,s=0)=>Math.sin(t*1.31+s*7.13)*.5+Math.sin(t*2.71+s*3.37)*.3+Math.sin(t*.613+s*1.71)*.2; // goyang halus -1..1
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const hash=n=>{const s=Math.sin(n*127.1+31.7)*43758.5453;return s-Math.floor(s);};
+
+/* ---------- DOM & SVG ---------- */
+function mk(tag,cls,parent,html){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;(parent||$('#stage')).appendChild(e);return e;}
+function svgEl(tag,attrs,parent){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+function kanvas(w=W,h=H,parent){const c=document.createElement('canvas');c.width=w;c.height=h;if(parent){c.style.cssText=`position:absolute;left:0;top:0;width:${w}px;height:${h}px`;parent.appendChild(c);}return c;}
+
+/* ---------- teks per kata: masuk/keluar dengan blur berarah ---------- */
+function split(el){const out=[];(function walk(n){[...n.childNodes].forEach(c=>{if(c.nodeType===3){const parts=c.textContent.split(/(\s+)/);const frag=document.createDocumentFragment();parts.forEach(p=>{if(!p)return;if(/^\s+$/.test(p)){frag.appendChild(document.createTextNode(' '));return;}const wd=document.createElement('span');wd.className='wd';const wi=document.createElement('span');wi.className='wi';wi.textContent=p;wd.appendChild(wi);frag.appendChild(wd);out.push(wi);});c.replaceWith(frag);}else if(c.nodeType===1&&!c.classList.contains('wd'))walk(c);});})(el);return out;}
+const W8=el=>el._w||(el._w=split(el));
+function wIn(tl,el,at,o={}){const ws=W8(el);tl.set(el,{autoAlpha:1},at);tl.fromTo(ws,{yPercent:o.y??80,xPercent:o.x??0,opacity:0,filter:`blur(${o.b??12}px)`,scaleY:o.sy??1.25},{yPercent:0,xPercent:0,opacity:1,filter:'blur(0px)',scaleY:1,duration:o.d??.6,ease:o.ease??'power3.out',stagger:o.st??.07},at);return tl;}
+function wOut(tl,el,at,o={}){const ws=W8(el);tl.to(ws,{yPercent:o.y??-70,xPercent:o.x??0,opacity:0,filter:`blur(${o.b??10}px)`,duration:o.d??.35,ease:'power2.in',stagger:o.st??.025},at);tl.set(el,{autoAlpha:0},at+(o.d??.35)+ws.length*(o.st??.025));return tl;}
+
+/* ---------- butiran film ---------- */
+function grainOn(opacity=.3,blend='overlay'){const c=kanvas(220,220),x=c.getContext('2d'),d=x.createImageData(220,220),r=rng(7);for(let i=0;i<d.data.length;i+=4){const v=r()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;}x.putImageData(d,0,0);const g=$('#grain');g.style.backgroundImage=`url(${c.toDataURL()})`;g.style.opacity=opacity;g.style.mixBlendMode=blend;}
+function grainFrame(t){const k=Math.floor(t*12);$('#grain').style.transform=`translate(${(k*37)%64-32}px,${(k*53)%64-32}px)`;}
+
+/* ---------- zona aman: tempat teks penting boleh berada ---------- */
+const AMAN=TEGAK?{atas:180,bawah:H-300,kiri:70,kanan:W-150}:{atas:70,bawah:H-90,kiri:110,kanan:W-110};
+
+/* ---------- LABEL PENUNJUK: titik + garis + teks, tanpa kotak ----------
+   const L=label({x:540,y:900,dx:180,dy:-160,teks:'pompa air',warna:'#FFD27A'});
+   di frame(t): L.atur(t, muncul, hilang)            -> garis menggambar, teks masuk
+   objek bergerak / 3D: L.atur(t, muncul, hilang, xLayar, yLayar)  -> titik ikut objek, sisi teks dijaga di zona aman */
+function label(o){const g=svgEl('g',{opacity:0},$('#mfLab'));const w=o.warna||'#FFE7B0',fs=o.ukuran||(TEGAK?54:44);
+  const halo=svgEl('circle',{r:22,fill:w,opacity:.25},g),dot=svgEl('circle',{r:8,fill:w},g);
+  const ln=svgEl('polyline',{fill:'none',stroke:w,'stroke-width':4,'stroke-linecap':'round','stroke-linejoin':'round'},g);
+  const tt=svgEl('text',{fill:o.warnaTeks||'#FFFFFF','font-size':fs,'font-weight':o.tebal||800,style:'paint-order:stroke;stroke:rgba(0,0,0,.55);stroke-width:10px;stroke-linejoin:round'},g);tt.textContent=o.teks;
+  let len=0,kunci='';
+  function tata(x,y){const kk=Math.round(x)+','+Math.round(y);if(kk===kunci)return;kunci=kk;
+    const d0=Math.abs(o.dx??160),lebar=fs*.58*String(o.teks).length+56;
+    const muatKanan=x+d0+lebar<=AMAN.kanan,muatKiri=x-d0-lebar>=AMAN.kiri;
+    let kanan=(o.dx??160)>=0?(muatKanan||!muatKiri&&AMAN.kanan-x>=x-AMAN.kiri):!(muatKiri||!muatKanan&&x-AMAN.kiri>=AMAN.kanan-x);
+    let tx=kanan?Math.min(x+d0,AMAN.kanan-lebar):Math.max(x-d0,AMAN.kiri+lebar);   // tak ada sisi lega: siku digeser ke dalam
+    const ty=clamp(y+(o.dy??-140),AMAN.atas+fs,AMAN.bawah-fs);
+    halo.setAttribute('cx',x);halo.setAttribute('cy',y);dot.setAttribute('cx',x);dot.setAttribute('cy',y);
+    ln.setAttribute('points',`${x},${y} ${tx},${ty} ${tx+(kanan?40:-40)},${ty}`);len=Math.hypot(tx-x,ty-y)+40;ln.setAttribute('stroke-dasharray',len);
+    tt.setAttribute('x',tx+(kanan?56:-56));tt.setAttribute('y',ty+fs*.35);tt.setAttribute('text-anchor',kanan?'start':'end');}
+  tata(o.x??W/2,o.y??H/2);
+  return{g,atur(t,a,b=1e9,x,y){if(!tt._f){tt._f=1;tt.setAttribute('font-family',o.font||(SUB.cfg?SUB.cfg.font.replace(/^.*?\d+px\s*/,''):'system-ui,sans-serif'));}
+    if(x!=null)tata(x,y);const k=E.out(seg(t,a,a+.5)),h=1-seg(t,b,b+.3);g.setAttribute('opacity',Math.min(1,k*3)*h);
+    ln.setAttribute('stroke-dashoffset',len*(1-k));tt.setAttribute('opacity',E.out(seg(t,a+.25,a+.6)));halo.setAttribute('r',22+8*Math.sin(t*4));}};}
+
+const MFlabel=label;   // nama cadangan bila adegan memakai nama `label` sendiri
+
+/* ---------- SUBTITLE dinamis per kata ----------
+   Sumber kata: SCENE.kata, atau window.KATA dari kata.js (dibuat `render.py kata`). Format [{w,t0,t1}] detik layar.
+   SCENE.sub = { gaya:'polos'|'pil'|'mati', maks:4, y:0.68 (pecahan tinggi) atau fungsi(t,frasa)->{x,y},
+                 font:"800 64px 'Plus Jakarta Sans'", warna:'#fff', aksen:'#FFB547', kunci:['kata','kunci'] } */
+const SUB={frasa:[],cfg:null};
+function subSiapkan(kata,cfg){SUB.cfg=Object.assign({gaya:'polos',maks:TEGAK?4:6,y:TEGAK?.68:.84,warna:'#FFFFFF',aksen:'#FFB547',kunci:[],
+  font:`800 ${TEGAK?64:52}px system-ui,sans-serif`},cfg||{});if(!kata||!kata.length||SUB.cfg.gaya==='mati')return;
+  const c=SUB.cfg,box=$('#mfSub');box.style.font=c.font;box.style.color=c.warna;
+  if(c.gaya==='pil'){box.style.textShadow='none';}else{box.style.textShadow='0 2px 2px rgba(0,0,0,.9),0 0 14px rgba(0,0,0,.75),0 0 40px rgba(0,0,0,.5)';}
+  const norm=w=>String(w).toLowerCase().replace(/[^\p{L}\p{N}]/gu,''),kunci=new Set(c.kunci.map(norm));let cur=[];
+  const tutup=()=>{if(cur.length)SUB.frasa.push(cur);cur=[];};
+  kata.forEach((k,i)=>{const prev=kata[i-1];
+    if(cur.length){let potong=/[.,!?;:…]$/.test(prev.w)||k.t0-prev.t1>.35;
+      if(!potong&&cur.length>=c.maks){let sisa=0;for(let j=i;j<kata.length;j++){sisa++;if(/[.,!?;:…]$/.test(kata[j].w)||(j+1<kata.length&&kata[j+1].t0-kata[j].t1>.35))break;}
+        potong=sisa>1;}   /* jangan tinggalkan ekor 1 kata: serap ke frasa ini (maks+1) */
+      if(potong)tutup();}
+    cur.push(k);});tutup();
+  SUB.frasa=SUB.frasa.map((ws,i)=>{const el=mk('div','sf',box);el.style.cssText=`position:absolute;left:0;width:100%;opacity:0;padding:0 ${W-AMAN.kanan}px 0 ${AMAN.kiri}px`;
+    const inner=c.gaya==='pil'?mk('span','',el):el;if(c.gaya==='pil')inner.style.cssText='display:inline-block;padding:.12em .5em .18em;border-radius:.6em;background:rgba(12,12,20,.72)';
+    const spans=ws.map(k=>{const s=mk('span','sw',inner);s.textContent=k.w;if(kunci.has(norm(k.w)))s.style.color=c.aksen;return s;});
+    const nxt=kata.indexOf(ws[ws.length-1])+1;const akhir=Math.min(ws[ws.length-1].t1+.35,kata[nxt]?kata[nxt].t0-.07:1e9);
+    return{el,spans,ws,a:ws[0].t0-.06,b:akhir};});}
+function subFrame(t){if(!SUB.frasa.length)return;const c=SUB.cfg;SUB.frasa.forEach(f=>{const on=t>=f.a&&t<f.b;f.el.style.opacity=on?1:0;if(!on)return;
+  let p=typeof c.y==='function'?c.y(t,f):{x:W/2,y:H*c.y};f.el.style.top=(p.y-f.el.offsetHeight/2)+'px';
+  if(p.x!=null&&p.x!==W/2){f.el.style.left=(p.x-W/2)+'px';}else f.el.style.left='0px';
+  f.spans.forEach((s,i)=>{const k=f.ws[i],m=E.back(seg(t,k.t0-.04,k.t0+.14));s.style.opacity=t<k.t0-.04?(c.gaya==='pil'?.35:0):1;s.style.transform=`translateY(${(1-m)*18}px) scale(${.86+.14*m})`;});});}
+</script>
+<script>
+/* =====================================================================================
+   GAYA · G6 — "Bagaimana Piramida Giza dibangun?" (120 dtk, 9:16, tanpa audio)
+   Dunia: dataran Giza siang → senja, piramida Khufu 146,6 m, kompleks 3 piramida, Nil + perahu,
+   kota pekerja, tambang, ramp, lalu sinar-x: 3 ruangan di dalam piramida.
+   PETA BAGIAN (cari judul [n]):
+   [0] NASKAH & WAKTU  KATA (subtitle per kata, perkiraan ±2,6 kata/dtk) + MOMEN. → GANTI tiap video
+   [1] PALET & FONT     set B resep (batu siang → senja).                      → GANTI tiap video
+   [2] RENDERER + PASCA HalfFloat, bloom 2 tingkat, god-ray, tilt-shift, ACES, vinyet. → jarang diubah
+   [3] KABUT & LANGIT   kabut tinggi berarah matahari (tambal chunk), langit shader awan.
+   [4] TANAH + NIL      tanah pasir prosedural, strip Sungai Nil, jalan prosesi (causeway).
+   [5] OBJEK UTAMA      3 piramida (Khufu 146,6 m + tutup kapur, Khafre, Menkaure), ramp, kota, tambang. → GANTI
+   [6] ELEMEN BERULANG  palem, rumah kota pekerja, blok batu, perahu, burung, debu, pekerja.
+   [7] ATMOSFER         gumpalan kabut bergulung (billboard instanced).
+   [8] SINAR-X          kulit memudar + 3 ruangan bercahaya (Kamar Raja, Kamar Ratu, Galeri Besar).
+   [9] KAMERA           jalur kunci catmull-rom, semuanya fungsi dari t.
+   [10] TEKS            label titik+garis menempel titik 3D, subtitle mengikuti objek, judul.
+   [11] SCENE           gambar(t) merangkai semuanya.
+   Aturan: semua gerak dari t, acak pakai rng(benih). Fakta di layar = fakta di naskah.md (Wikipedia).
+   ===================================================================================== */
+
+/* ============ [0] NASKAH & WAKTU ============ */
+// Perkiraan (Fase 1, tanpa VO): 300 kata ÷ 2,6 kata/dtk ≈ 120 dtk. Nanti diganti kata.js dari `render.py kata`.
+// Kata kunci berwarna aksen ada di SCENE.sub.kunci.
+const KATA = [
+  {w:'Empat',t0:0.6,t1:0.93},
+  {w:'ribu',t0:0.98,t1:1.31},
+  {w:'enam',t0:1.37,t1:1.7},
+  {w:'ratus',t0:1.75,t1:2.08},
+  {w:'tahun',t0:2.14,t1:2.47},
+  {w:'yang',t0:2.52,t1:2.85},
+  {w:'lalu,',t0:2.91,t1:3.24},
+  {w:'di',t0:3.29,t1:3.62},
+  {w:'tepi',t0:3.68,t1:4.01},
+  {w:'Sungai',t0:4.06,t1:4.39},
+  {w:'Nil,',t0:4.45,t1:4.78},
+  {w:'manusia',t0:4.83,t1:5.16},
+  {w:'membangun',t0:5.22,t1:5.55},
+  {w:'gunung',t0:5.6,t1:5.93},
+  {w:'dari',t0:5.98,t1:6.31},
+  {w:'batu.',t0:6.37,t1:6.7},
+  {w:'Setinggi',t0:6.75,t1:7.08},
+  {w:'seratus',t0:7.14,t1:7.47},
+  {w:'empat',t0:7.52,t1:7.85},
+  {w:'puluh',t0:7.91,t1:8.24},
+  {w:'enam',t0:8.29,t1:8.62},
+  {w:'meter.',t0:8.68,t1:9.01},
+  {w:'Tanpa',t0:9.06,t1:9.39},
+  {w:'mesin.',t0:9.45,t1:9.78},
+  {w:'Tanpa',t0:9.83,t1:10.16},
+  {w:'besi.',t0:10.22,t1:10.55},
+  {w:'Tanpa',t0:10.6,t1:10.93},
+  {w:'roda.',t0:10.98,t1:11.31},
+  {w:'Bagaimana',t0:11.37,t1:11.7},
+  {w:'caranya?',t0:11.75,t1:12.08},
+  {w:'Dan',t0:12.14,t1:12.47},
+  {w:'jawabannya',t0:12.52,t1:12.85},
+  {w:'ada',t0:12.91,t1:13.24},
+  {w:'pada',t0:13.29,t1:13.62},
+  {w:'tiga',t0:13.68,t1:14.01},
+  {w:'hal:',t0:14.06,t1:14.39},
+  {w:'batu,',t0:14.45,t1:14.78},
+  {w:'sungai,',t0:14.83,t1:15.16},
+  {w:'dan',t0:15.22,t1:15.55},
+  {w:'manusia.',t0:15.6,t1:15.93},
+  {w:'Ini',t0:16.33,t1:16.66},
+  {w:'Piramida',t0:16.72,t1:17.05},
+  {w:'Giza,',t0:17.1,t1:17.43},
+  {w:'makam',t0:17.49,t1:17.82},
+  {w:'Firaun',t0:17.87,t1:18.2},
+  {w:'Khufu,',t0:18.26,t1:18.59},
+  {w:'raja',t0:18.64,t1:18.97},
+  {w:'Dinasti',t0:19.03,t1:19.36},
+  {w:'Keempat',t0:19.41,t1:19.74},
+  {w:'Mesir',t0:19.8,t1:20.13},
+  {w:'kuno.',t0:20.18,t1:20.51},
+  {w:'Dibangun',t0:20.57,t1:20.9},
+  {w:'sekitar',t0:20.95,t1:21.28},
+  {w:'tahun',t0:21.33,t1:21.66},
+  {w:'dua',t0:21.72,t1:22.05},
+  {w:'ribu',t0:22.1,t1:22.43},
+  {w:'enam',t0:22.49,t1:22.82},
+  {w:'ratus',t0:22.87,t1:23.2},
+  {w:'sebelum',t0:23.26,t1:23.59},
+  {w:'Masehi.',t0:23.64,t1:23.97},
+  {w:'Arsiteknya',t0:24.03,t1:24.36},
+  {w:'diduga',t0:24.41,t1:24.74},
+  {w:'Hemiunu,',t0:24.8,t1:25.13},
+  {w:'wazir',t0:25.18,t1:25.51},
+  {w:'Khufu.',t0:25.57,t1:25.9},
+  {w:'Selama',t0:25.95,t1:26.28},
+  {w:'lebih',t0:26.33,t1:26.66},
+  {w:'dari',t0:26.72,t1:27.05},
+  {w:'tiga',t0:27.1,t1:27.43},
+  {w:'ribu',t0:27.49,t1:27.82},
+  {w:'tujuh',t0:27.87,t1:28.2},
+  {w:'ratus',t0:28.26,t1:28.59},
+  {w:'tahun,',t0:28.64,t1:28.97},
+  {w:'inilah',t0:29.03,t1:29.36},
+  {w:'bangunan',t0:29.41,t1:29.74},
+  {w:'tertinggi',t0:29.8,t1:30.13},
+  {w:'di',t0:30.18,t1:30.51},
+  {w:'dunia.',t0:30.57,t1:30.9},
+  {w:'Isinya',t0:31.3,t1:31.63},
+  {w:'dua',t0:31.68,t1:32.01},
+  {w:'juta',t0:32.07,t1:32.4},
+  {w:'tiga',t0:32.45,t1:32.78},
+  {w:'ratus',t0:32.84,t1:33.17},
+  {w:'ribu',t0:33.22,t1:33.55},
+  {w:'blok',t0:33.61,t1:33.94},
+  {w:'batu,',t0:33.99,t1:34.32},
+  {w:'berat',t0:34.38,t1:34.71},
+  {w:'total',t0:34.76,t1:35.09},
+  {w:'enam',t0:35.15,t1:35.48},
+  {w:'juta',t0:35.53,t1:35.86},
+  {w:'ton.',t0:35.92,t1:36.25},
+  {w:'Rata-rata',t0:36.3,t1:36.63},
+  {w:'satu',t0:36.68,t1:37.01},
+  {w:'blok',t0:37.07,t1:37.4},
+  {w:'dua',t0:37.45,t1:37.78},
+  {w:'setengah',t0:37.84,t1:38.17},
+  {w:'ton.',t0:38.22,t1:38.55},
+  {w:'Batu',t0:38.61,t1:38.94},
+  {w:'kapur',t0:38.99,t1:39.32},
+  {w:'diambil',t0:39.38,t1:39.71},
+  {w:'dari',t0:39.76,t1:40.09},
+  {w:'tambang',t0:40.15,t1:40.48},
+  {w:'di',t0:40.53,t1:40.86},
+  {w:'dekatnya,',t0:40.92,t1:41.25},
+  {w:'batu',t0:41.3,t1:41.63},
+  {w:'putih',t0:41.68,t1:42.01},
+  {w:'dari',t0:42.07,t1:42.4},
+  {w:'Tura,',t0:42.45,t1:42.78},
+  {w:'granit',t0:42.84,t1:43.17},
+  {w:'dari',t0:43.22,t1:43.55},
+  {w:'Aswan,',t0:43.61,t1:43.94},
+  {w:'delapan',t0:43.99,t1:44.32},
+  {w:'ratus',t0:44.38,t1:44.71},
+  {w:'kilometer',t0:44.76,t1:45.09},
+  {w:'ke',t0:45.15,t1:45.48},
+  {w:'selatan.',t0:45.53,t1:45.86},
+  {w:'Blok',t0:45.92,t1:46.25},
+  {w:'granit',t0:46.3,t1:46.63},
+  {w:'terbesar,',t0:46.68,t1:47.01},
+  {w:'untuk',t0:47.07,t1:47.4},
+  {w:'Kamar',t0:47.45,t1:47.78},
+  {w:'Raja,',t0:47.84,t1:48.17},
+  {w:'beratnya',t0:48.22,t1:48.55},
+  {w:'sampai',t0:48.61,t1:48.94},
+  {w:'delapan',t0:48.99,t1:49.32},
+  {w:'puluh',t0:49.38,t1:49.71},
+  {w:'ton.',t0:49.76,t1:50.09},
+  {w:'Batu-batu',t0:50.5,t1:50.83},
+  {w:'itu',t0:50.88,t1:51.21},
+  {w:'diangkut',t0:51.27,t1:51.6},
+  {w:'perahu',t0:51.65,t1:51.98},
+  {w:'menyusuri',t0:52.03,t1:52.36},
+  {w:'Sungai',t0:52.42,t1:52.75},
+  {w:'Nil.',t0:52.8,t1:53.13},
+  {w:'Catatan',t0:53.19,t1:53.52},
+  {w:'seorang',t0:53.57,t1:53.9},
+  {w:'mandor',t0:53.96,t1:54.29},
+  {w:'bernama',t0:54.34,t1:54.67},
+  {w:'Merer,',t0:54.73,t1:55.06},
+  {w:'yang',t0:55.11,t1:55.44},
+  {w:'ditemukan',t0:55.5,t1:55.83},
+  {w:'tahun',t0:55.88,t1:56.21},
+  {w:'dua',t0:56.27,t1:56.6},
+  {w:'ribu',t0:56.65,t1:56.98},
+  {w:'tiga',t0:57.03,t1:57.36},
+  {w:'belas,',t0:57.42,t1:57.75},
+  {w:'mencatat',t0:57.8,t1:58.13},
+  {w:'pengiriman',t0:58.19,t1:58.52},
+  {w:'batu',t0:58.57,t1:58.9},
+  {w:'putih',t0:58.96,t1:59.29},
+  {w:'dari',t0:59.34,t1:59.67},
+  {w:'Tura',t0:59.73,t1:60.06},
+  {w:'ke',t0:60.11,t1:60.44},
+  {w:'Giza,',t0:60.5,t1:60.83},
+  {w:'berulang',t0:60.88,t1:61.21},
+  {w:'kali,',t0:61.27,t1:61.6},
+  {w:'selama',t0:61.65,t1:61.98},
+  {w:'berbulan-bulan.',t0:62.03,t1:62.36},
+  {w:'Yang',t0:62.77,t1:63.1},
+  {w:'membangun',t0:63.15,t1:63.48},
+  {w:'bukan',t0:63.54,t1:63.87},
+  {w:'budak.',t0:63.92,t1:64.25},
+  {w:'Mereka',t0:64.31,t1:64.64},
+  {w:'pekerja',t0:64.69,t1:65.02},
+  {w:'Mesir,',t0:65.08,t1:65.41},
+  {w:'ribuan',t0:65.46,t1:65.79},
+  {w:'orang,',t0:65.85,t1:66.18},
+  {w:'tinggal',t0:66.23,t1:66.56},
+  {w:'di',t0:66.62,t1:66.95},
+  {w:'kota',t0:67.0,t1:67.33},
+  {w:'pekerja',t0:67.38,t1:67.71},
+  {w:'di',t0:67.77,t1:68.1},
+  {w:'dekat',t0:68.15,t1:68.48},
+  {w:'piramida.',t0:68.54,t1:68.87},
+  {w:'Mereka',t0:68.92,t1:69.25},
+  {w:'dibayar,',t0:69.31,t1:69.64},
+  {w:'diberi',t0:69.69,t1:70.02},
+  {w:'makan',t0:70.08,t1:70.41},
+  {w:'roti,',t0:70.46,t1:70.79},
+  {w:'daging,',t0:70.85,t1:71.18},
+  {w:'dan',t0:71.23,t1:71.56},
+  {w:'bir.',t0:71.62,t1:71.95},
+  {w:'Mereka',t0:72.0,t1:72.33},
+  {w:'bekerja',t0:72.38,t1:72.71},
+  {w:'bergiliran',t0:72.77,t1:73.1},
+  {w:'saat',t0:73.15,t1:73.48},
+  {w:'musim',t0:73.54,t1:73.87},
+  {w:'banjir.',t0:73.92,t1:74.25},
+  {w:'Perkiraan',t0:74.31,t1:74.64},
+  {w:'modern:',t0:74.69,t1:75.02},
+  {w:'sekitar',t0:75.08,t1:75.41},
+  {w:'sepuluh',t0:75.46,t1:75.79},
+  {w:'ribu',t0:75.85,t1:76.18},
+  {w:'pekerja.',t0:76.23,t1:76.56},
+  {w:'Untuk',t0:76.97,t1:77.3},
+  {w:'menaikkan',t0:77.35,t1:77.68},
+  {w:'batu,',t0:77.73,t1:78.06},
+  {w:'mereka',t0:78.12,t1:78.45},
+  {w:'memakai',t0:78.5,t1:78.83},
+  {w:'jalan',t0:78.89,t1:79.22},
+  {w:'miring',t0:79.27,t1:79.6},
+  {w:'dari',t0:79.66,t1:79.99},
+  {w:'tanah',t0:80.04,t1:80.37},
+  {w:'dan',t0:80.43,t1:80.76},
+  {w:'bata.',t0:80.81,t1:81.14},
+  {w:'Blok',t0:81.2,t1:81.53},
+  {w:'diseret',t0:81.58,t1:81.91},
+  {w:'di',t0:81.97,t1:82.3},
+  {w:'atas',t0:82.35,t1:82.68},
+  {w:'kereta',t0:82.73,t1:83.06},
+  {w:'luncur,',t0:83.12,t1:83.45},
+  {w:'di',t0:83.5,t1:83.83},
+  {w:'atas',t0:83.89,t1:84.22},
+  {w:'pasir',t0:84.27,t1:84.6},
+  {w:'yang',t0:84.66,t1:84.99},
+  {w:'dibasahi',t0:85.04,t1:85.37},
+  {w:'air',t0:85.43,t1:85.76},
+  {w:'supaya',t0:85.81,t1:86.14},
+  {w:'licin.',t0:86.2,t1:86.53},
+  {w:'Dua',t0:86.58,t1:86.91},
+  {w:'puluh',t0:86.97,t1:87.3},
+  {w:'orang',t0:87.35,t1:87.68},
+  {w:'menarik',t0:87.73,t1:88.06},
+  {w:'satu',t0:88.12,t1:88.45},
+  {w:'blok,',t0:88.5,t1:88.83},
+  {w:'lapis',t0:88.89,t1:89.22},
+  {w:'demi',t0:89.27,t1:89.6},
+  {w:'lapis,',t0:89.66,t1:89.99},
+  {w:'makin',t0:90.04,t1:90.37},
+  {w:'tinggi.',t0:90.43,t1:90.76},
+  {w:'Satu',t0:90.81,t1:91.14},
+  {w:'blok',t0:91.2,t1:91.53},
+  {w:'setiap',t0:91.58,t1:91.91},
+  {w:'beberapa',t0:91.97,t1:92.3},
+  {w:'menit,',t0:92.35,t1:92.68},
+  {w:'hari',t0:92.73,t1:93.06},
+  {w:'demi',t0:93.12,t1:93.45},
+  {w:'hari.',t0:93.5,t1:93.83},
+  {w:'Lapisan',t0:94.24,t1:94.57},
+  {w:'demi',t0:94.62,t1:94.95},
+  {w:'lapisan,',t0:95.01,t1:95.34},
+  {w:'piramida',t0:95.39,t1:95.72},
+  {w:'tumbuh.',t0:95.78,t1:96.11},
+  {w:'Puncaknya',t0:96.16,t1:96.49},
+  {w:'dilapisi',t0:96.55,t1:96.88},
+  {w:'batu',t0:96.93,t1:97.26},
+  {w:'kapur',t0:97.32,t1:97.65},
+  {w:'putih',t0:97.7,t1:98.03},
+  {w:'yang',t0:98.08,t1:98.41},
+  {w:'mengilap,',t0:98.47,t1:98.8},
+  {w:'memantulkan',t0:98.85,t1:99.18},
+  {w:'matahari.',t0:99.24,t1:99.57},
+  {w:'Di',t0:99.62,t1:99.95},
+  {w:'dalamnya',t0:100.01,t1:100.34},
+  {w:'ada',t0:100.39,t1:100.72},
+  {w:'tiga',t0:100.78,t1:101.11},
+  {w:'ruangan,',t0:101.16,t1:101.49},
+  {w:'termasuk',t0:101.55,t1:101.88},
+  {w:'Kamar',t0:101.93,t1:102.26},
+  {w:'Raja',t0:102.32,t1:102.65},
+  {w:'dari',t0:102.7,t1:103.03},
+  {w:'granit.',t0:103.08,t1:103.41},
+  {w:'Seluruhnya',t0:103.47,t1:103.8},
+  {w:'selesai',t0:103.85,t1:104.18},
+  {w:'dalam',t0:104.24,t1:104.57},
+  {w:'waktu',t0:104.62,t1:104.95},
+  {w:'sekitar',t0:105.01,t1:105.34},
+  {w:'dua',t0:105.39,t1:105.72},
+  {w:'puluh',t0:105.78,t1:106.11},
+  {w:'enam',t0:106.16,t1:106.49},
+  {w:'tahun.',t0:106.55,t1:106.88},
+  {w:'Kini',t0:107.28,t1:107.61},
+  {w:'lapisan',t0:107.67,t1:108.0},
+  {w:'putihnya',t0:108.05,t1:108.38},
+  {w:'sudah',t0:108.43,t1:108.76},
+  {w:'hilang,',t0:108.82,t1:109.15},
+  {w:'tingginya',t0:109.2,t1:109.53},
+  {w:'tinggal',t0:109.59,t1:109.92},
+  {w:'seratus',t0:109.97,t1:110.3},
+  {w:'tiga',t0:110.36,t1:110.69},
+  {w:'puluh',t0:110.74,t1:111.07},
+  {w:'delapan',t0:111.13,t1:111.46},
+  {w:'meter.',t0:111.51,t1:111.84},
+  {w:'Tapi',t0:111.9,t1:112.23},
+  {w:'piramida',t0:112.28,t1:112.61},
+  {w:'ini',t0:112.67,t1:113.0},
+  {w:'tetap',t0:113.05,t1:113.38},
+  {w:'berdiri,',t0:113.43,t1:113.76},
+  {w:'satu-satunya',t0:113.82,t1:114.15},
+  {w:'dari',t0:114.2,t1:114.53},
+  {w:'Tujuh',t0:114.59,t1:114.92},
+  {w:'Keajaiban',t0:114.97,t1:115.3},
+  {w:'Dunia',t0:115.36,t1:115.69},
+  {w:'Kuno',t0:115.74,t1:116.07},
+  {w:'yang',t0:116.13,t1:116.46},
+  {w:'masih',t0:116.51,t1:116.84},
+  {w:'ada',t0:116.9,t1:117.23},
+  {w:'hingga',t0:117.28,t1:117.61},
+  {w:'hari',t0:117.67,t1:118.0},
+  {w:'ini.',t0:118.05,t1:118.38},
+];
+const kt = w => KATA.find(k => k.w.toLowerCase().startsWith(w)).t0;   // detik kata → semua momen turun dari kata
+const MOMEN = { judulMasuk: .45, judulKeluar: kt('caranya') + .9, label146: kt('seratus'), labelKhufu: kt('khufu'),
+  labelBlok: kt('juta'), labelTon: kt('setengah'), labelMerer: kt('merer'), labelPekerja: kt('sepuluh'),
+  labelRamp: kt('miring'), labelLuncur: kt('kereta'), sinarX: kt('dalamnya') - .3, kamar: kt('ruangan'), DUR: 125 };
+
+/* ============ [1] PALET & FONT ============ */
+const C = h => new THREE.Color(h).convertSRGBToLinear(), V3 = (x, y, z) => new THREE.Vector3(x, y, z), DEG = Math.PI / 180;
+const PAL = {
+  zenit: '#7FA8D0', tengah: '#A8C4DC', cakrawala: '#F2A66B', matahari: '#FFD9A0',   // langit siang → senja
+  kabut: '#D8C4A8', kabutMatahari: '#FFD9A0',                                     // kabut: dingin ↔ hangat ke arah matahari
+  pasir: '#C8A878', pasirGelap: '#A67C4E', pasirTerang: '#D9BE8E', nil: '#2F6E7E', // tanah + Nil
+  batu: '#D9C3A0', bayangan: '#5E4330', kapur: '#F2EAD8', granit: '#8A7A6A',      // piramida
+  bata: '#B8935A', rumah: '#B98F5F', daun: '#4E6B34', layar: '#EDE6DA',
+  sinarX: '#9FE8FF', teks: '#FFF4E2', aksen: '#F0B35A', label: '#FFD9A6' };
+const FONT = { judul: 'Cormorant Garamond', sub: 'Figtree' };
+const ARAH_MATAHARI = V3(-.55, .25, .8).normalize();   // matahari rendah dari barat-daya: satu sisi terang, sisi lain gelap
+
+/* ============ [2] RENDERER + PASCA-PROSES ============
+   Adegan dirender ke target HalfFloat (HDR linear) → bright-pass → blur bertingkat (bloom) → god-ray radial
+   → komposit akhir: ACES + gamma + split-tone + tilt-shift + vinyet. Target 8-bit = kotak gelap/banding. */
+const REN = new THREE.WebGLRenderer({antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance'});
+REN.setPixelRatio(1); REN.setSize(W, H); REN.domElement.id = 'gl'; $('#stage').prepend(REN.domElement);
+REN.shadowMap.enabled = true; REN.shadowMap.type = THREE.PCFSoftShadowMap;       // tone mapping dikerjakan di shader akhir
+const HF = THREE.HalfFloatType, LF = THREE.LinearFilter;
+const RT = new THREE.WebGLMultisampleRenderTarget(W, H, {type: HF, minFilter: LF, magFilter: LF}); RT.samples = 4;
+const rtBaru = (w, h) => new THREE.WebGLRenderTarget(w | 0, h | 0, {type: HF, minFilter: LF, magFilter: LF, depthBuffer: false});
+const R2 = rtBaru(W / 2, H / 2), B4a = rtBaru(W / 4, H / 4), B4b = rtBaru(W / 4, H / 4), B8a = rtBaru(W / 8, H / 8), B8b = rtBaru(W / 8, H / 8);
+const RSIN = rtBaru(W / 4, H / 4), RRAY = rtBaru(W / 4, H / 4), RTS = rtBaru(W / 4, H / 4), RTSb = rtBaru(W / 4, H / 4);
+const QS = new THREE.Scene(), QC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), QM = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); QM.frustumCulled = false; QS.add(QM);
+const VSQ = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const sq = (fs, u) => new THREE.ShaderMaterial({uniforms: u, vertexShader: VSQ, fragmentShader: fs, depthTest: false, depthWrite: false});
+const lewat = (mat, tujuan) => { QM.material = mat; REN.setRenderTarget(tujuan); REN.render(QS, QC); };
+const pSalin = sq('uniform sampler2D t;varying vec2 vUv;void main(){gl_FragColor=texture2D(t,vUv);}', {t: {value: null}});
+const pTerang = sq('uniform sampler2D t;uniform float th;varying vec2 vUv;void main(){vec3 c=max(texture2D(t,vUv).rgb,0.);float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*max(l-th,0.)/max(l,1e-4),1.);}', {t: {value: null}, th: {value: 1}});
+const pBlur = sq(`uniform sampler2D t;uniform vec2 d;varying vec2 vUv;void main(){vec3 c=texture2D(t,vUv).rgb*.227;
+  c+=(texture2D(t,vUv+d*1.385).rgb+texture2D(t,vUv-d*1.385).rgb)*.316;c+=(texture2D(t,vUv+d*3.231).rgb+texture2D(t,vUv-d*3.231).rgb)*.0703;gl_FragColor=vec4(c,1.);}`, {t: {value: null}, d: {value: new THREE.Vector2()}});
+const pSinar = sq(`uniform sampler2D t;uniform vec2 sp;varying vec2 vUv;void main(){vec2 d=(vUv-sp)*.9/48.;vec2 p=vUv;vec3 a=vec3(0.);float w=1.;
+  for(int i=0;i<48;i++){p-=d;a+=texture2D(t,clamp(p,0.,1.)).rgb*w;w*=.958;}gl_FragColor=vec4(a/48.,1.);}`, {t: {value: null}, sp: {value: new THREE.Vector2()}});
+const AKHIR = sq(`uniform sampler2D tS,tB1,tB2,tR,tT;uniform float ex,bl,ry,tilt,fok,sat,vig,hangat,gelap;varying vec2 vUv;
+  vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+  void main(){vec2 o=(vUv-.5)*vec2(.0013,.0008);
+   vec3 c=vec3(texture2D(tS,vUv+o).r,texture2D(tS,vUv).g,texture2D(tS,vUv-o).b);
+   c=mix(c,texture2D(tT,vUv).rgb,tilt*smoothstep(.14,.44,abs(vUv.y-fok)));          // tilt-shift: atas & bawah sedikit kabur
+   c+=texture2D(tB1,vUv).rgb*bl*.6+texture2D(tB2,vUv).rgb*bl+texture2D(tR,vUv).rgb*ry;
+   c=aces(max(c,0.)*ex);c=pow(c,vec3(1./2.2));
+   float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,sat);
+   c*=mix(vec3(1.),vec3(1.05,1.,.92),hangat*l);c=mix(c,c*vec3(.9,1.01,1.07),(1.-l)*.4);   // sorot hangat, bayangan teal
+   vec2 d=vUv-.5;c*=mix(1.-vig,1.,smoothstep(.95,.28,length(d*vec2(1.,1.12))));
+   gl_FragColor=vec4(clamp(c*(1.-gelap),0.,1.),1.);}`,
+  {tS: {value: null}, tB1: {value: null}, tB2: {value: null}, tR: {value: null}, tT: {value: null}, ex: {value: 1}, bl: {value: .55}, ry: {value: 0},
+   tilt: {value: .55}, fok: {value: .5}, sat: {value: 1.04}, vig: {value: .45}, hangat: {value: .5}, gelap: {value: 0}});
+function blur2(a, b, s) { const w = a.width, h = a.height; pBlur.uniforms.t.value = a.texture; pBlur.uniforms.d.value.set(s / w, 0); lewat(pBlur, b); pBlur.uniforms.t.value = b.texture; pBlur.uniforms.d.value.set(0, s / h); lewat(pBlur, a); }
+
+/* ============ [3] KABUT & LANGIT ============
+   Kabut tinggi: makin rendah makin pekat, warnanya menghangat ke arah matahari. Dipasang dengan menambal
+   chunk fog bawaan three.js, jadi SEMUA MeshStandardMaterial ikut (lihat kabutkan() di akhir [11]). */
+const UK = {uSun: {value: ARAH_MATAHARI}, uKw: {value: C(PAL.kabut)}, uKs: {value: C(PAL.kabutMatahari).multiplyScalar(.9)}, uKd: {value: .0013}, uKh: {value: 34}};
+const GLSL_KABUT = `uniform vec3 uSun,uKw,uKs;uniform float uKd,uKh;
+vec3 kabut(vec3 col,vec3 rel){float D=length(rel);vec3 dr=rel/max(D,1e-3);float hb=1./uKh;float kk=dr.y*hb*D;
+ float hf=abs(kk)>1e-3?(1.-exp(-kk))/kk:1.;float a=uKd*exp(-max(cameraPosition.y,0.)*hb)*D*hf;
+ float sg=pow(max(dot(dr,uSun),0.),6.);return mix(col,mix(uKw,uKs,sg),clamp(1.-exp(-a),0.,1.));}`;
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vRel;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvRel=vec3(dot(viewMatrix[0].xyz,mvPosition.xyz),dot(viewMatrix[1].xyz,mvPosition.xyz),dot(viewMatrix[2].xyz,mvPosition.xyz));\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nvarying vec3 vRel;\n' + GLSL_KABUT + '\n#endif';
+THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\ngl_FragColor.rgb=kabut(gl_FragColor.rgb,vRel);\n#endif';
+function kabutkan(m) { if (m.userData.kb || m.isShaderMaterial) return; m.userData.kb = 1; const lama = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => { Object.assign(sh.uniforms, UK); if (lama) lama(sh, r); }; }
+
+const S = new THREE.Scene(); S.fog = new THREE.FogExp2(0, 0);   // hanya untuk menyalakan USE_FOG; nilainya dari UK
+const cam = new THREE.PerspectiveCamera(50, W / H, .5, 6000); S.add(cam);
+const UL = {uZen: {value: C(PAL.zenit)}, uMid: {value: C(PAL.tengah)}, uHor: {value: C(PAL.cakrawala)}, uSunC: {value: C(PAL.matahari).multiplyScalar(2.2)}, uT: {value: 0}};
+const GLSL_LANGIT = `uniform vec3 uZen,uMid,uHor,uSunC;
+vec3 langit(vec3 d){float h=max(d.y,0.);float s=max(dot(d,uSun),0.);
+ vec3 c=mix(uHor*mix(.75,1.2,pow(s,2.)),uMid,smoothstep(0.,.2,h));c=mix(c,uZen,smoothstep(.14,.7,h));
+ return c+uSunC*(pow(s,4.)*.3+pow(s,36.)*.8);}`;
+const GLSL_NOISE = `float h12(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h12(i),h12(i+vec2(1,0)),f.x),mix(h12(i+vec2(0,1)),h12(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n2(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}`;
+const langitM = new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, fog: false, uniforms: Object.assign({uSun: UK.uSun}, UL),
+  vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.99999;}',
+  fragmentShader: `uniform vec3 uSun;uniform float uT;varying vec3 vD;${GLSL_LANGIT}${GLSL_NOISE}
+  void main(){vec3 d=normalize(vD);vec3 c=langit(d);float s=max(dot(d,uSun),0.);
+   c+=uSunC*smoothstep(.99935,.9996,s)*14.;                                   // piringan matahari
+   if(d.y>0.){vec2 p=d.xz/(d.y+.09)*1.1+vec2(uT*.012,0.);                        // awan stratus memanjang, tepinya disinari
+    float n=fbm(p*vec2(.7,2.4))*.7+fbm(p*vec2(2.2,6.)+3.)*.3;float m=smoothstep(.5,.78,n)*smoothstep(.0,.1,d.y)*(1.-smoothstep(.45,.85,d.y));
+    vec3 cc=mix(uMid*.75,uHor*1.05+uSunC*.5*pow(s,3.),.35+.65*pow(s,1.5));c=mix(c,cc,m*.8);}
+   else c=uHor*.55;
+   gl_FragColor=vec4(c,1.);}`});
+const kubah = new THREE.Mesh(new THREE.SphereGeometry(5000, 48, 24), langitM); kubah.frustumCulled = false; kubah.renderOrder = -10; S.add(kubah);
+
+const matahari = new THREE.DirectionalLight(C(PAL.matahari), 4.2); matahari.castShadow = true;
+matahari.shadow.mapSize.set(4096, 4096); matahari.shadow.bias = -.0003; matahari.shadow.normalBias = .04;
+Object.assign(matahari.shadow.camera, {left: -260, right: 260, top: 260, bottom: -260, near: 1, far: 900});
+const isi = new THREE.DirectionalLight(C('#7F9CC8'), 1.0); isi.position.set(.7, .35, -.3);   // isi dingin dari sisi gelap: kunci hangat vs isi dingin, bayangan tetap terbaca
+S.add(matahari, matahari.target, isi, new THREE.HemisphereLight(C('#8FA6CC'), C('#5E4330'), .45));
+
+/* ============ [4] TANAH + NIL ============
+   Dataran pasir raksasa (tekstur kanvas prosedural, repeat 60×) + strip Sungai Nil di timur (+x)
+   + jalan prosesi (causeway) dari piramida ke arah Nil. */
+const R = rng(2600);
+const tekstur = (c, ulang) => { const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = REN.capabilities.getMaxAnisotropy();
+  if (ulang) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...ulang); } return t; };
+const texTanah = (() => { const c = kanvas(1024, 1024), x = c.getContext('2d');
+  x.fillStyle = PAL.pasir; x.fillRect(0, 0, 1024, 1024);
+  for (let k = 0; k < 260; k++) { const r = 30 + R() * 130; x.fillStyle = `rgba(${R() < .5 ? '168,124,78' : '217,190,142'},${.05 + R() * .12})`;
+    x.beginPath(); x.ellipse(R() * 1024, R() * 1024, r, r * (.4 + R() * .5), R() * 3, 0, 7); x.fill(); }   // bercak pasir
+  for (let k = 0; k < 9000; k++) { x.fillStyle = `rgba(${R() < .5 ? '120,88,50' : '230,205,160'},${R() * .14})`; x.fillRect(R() * 1024, R() * 1024, 1 + R() * 3, 1 + R() * 2); } // butir pasir
+  for (let k = 0; k < 60; k++) { x.strokeStyle = `rgba(120,88,50,${.05 + R() * .08})`; x.lineWidth = 1 + R() * 2; x.beginPath();   // riak angin
+    const y0 = R() * 1024; x.moveTo(0, y0); x.bezierCurveTo(300, y0 + (R() - .5) * 40, 700, y0 + (R() - .5) * 40, 1024, y0); x.stroke(); }
+  return tekstur(c, [60, 60]); })();
+const tanah = new THREE.Mesh(new THREE.PlaneGeometry(2400, 4000), new THREE.MeshStandardMaterial({map: texTanah, bumpMap: texTanah, bumpScale: .05, roughness: .95}));
+tanah.rotation.x = -Math.PI / 2; tanah.position.x = -800; tanah.receiveShadow = true; S.add(tanah);
+const tanahTimur = new THREE.Mesh(new THREE.PlaneGeometry(1190, 4000), new THREE.MeshStandardMaterial({map: texTanah, bumpMap: texTanah, bumpScale: .05, roughness: .95}));
+tanahTimur.rotation.x = -Math.PI / 2; tanahTimur.position.x = 1405; tanahTimur.receiveShadow = true; S.add(tanahTimur);
+const nil = new THREE.Mesh(new THREE.PlaneGeometry(380, 2600), new THREE.MeshStandardMaterial({color: C(PAL.nil), roughness: .25, metalness: .05}));
+nil.rotation.x = -Math.PI / 2; nil.position.set(620, -1.2, 0); S.add(nil);
+const tepiNil = new THREE.Mesh(new THREE.PlaneGeometry(40, 2600), new THREE.MeshStandardMaterial({color: C(PAL.pasirGelap), roughness: .95}));
+tepiNil.rotation.x = -Math.PI / 2; tepiNil.position.set(410, .1, 0); S.add(tepiNil);
+const tepiNilTimur = new THREE.Mesh(new THREE.PlaneGeometry(40, 2600), new THREE.MeshStandardMaterial({color: C(PAL.pasirGelap), roughness: .95}));
+tepiNilTimur.rotation.x = -Math.PI / 2; tepiNilTimur.position.set(825, .1, 0); S.add(tepiNilTimur);
+const causeway = new THREE.Mesh(new THREE.BoxGeometry(320, 2.5, 14), new THREE.MeshStandardMaterial({color: C(PAL.bata), roughness: .9}));
+causeway.position.set(275, 1.2, 0); causeway.castShadow = causeway.receiveShadow = true; S.add(causeway);
+
+/* ============ [5] OBJEK UTAMA — 3 PIRAMIDA + RAMP ============
+   Satuan = meter. Piramida = kerucut 4 sisi (alas 230 m, tinggi 146,6 m), diputar 45° supaya sisinya
+   menghadap mata angin seperti aslinya. Tekstur: lapis batu (course) + sambungan + noda usia. */
+const PIR = new THREE.Group(); S.add(PIR);
+const texBatu = (() => { const c = kanvas(1024, 1024), x = c.getContext('2d');
+  x.fillStyle = PAL.batu; x.fillRect(0, 0, 1024, 1024);
+  for (let r = 0; r < 8; r++) { const y0 = r * 128, v = R();   // lapis batu BESAR supaya terbaca dari jauh: 8 lapis per kanvas
+    x.fillStyle = `hsl(38,${26 + v * 14}%,${58 + v * 12}%)`; x.fillRect(0, y0, 1024, 128);
+    x.fillStyle = 'rgba(94,67,48,.6)'; x.fillRect(0, y0 + 124, 1024, 4); x.fillStyle = 'rgba(255,244,226,.3)'; x.fillRect(0, y0, 1024, 3);
+    for (let jx = (r % 2) * 64; jx < 1024; jx += 128) { x.fillStyle = 'rgba(94,67,48,.45)'; x.fillRect(jx, y0, 3, 124); } }  // sambungan vertikal berselang-seling
+  for (let k = 0; k < 12000; k++) { x.fillStyle = `rgba(${R() < .5 ? '94,67,48' : '242,234,216'},${R() * .12})`; x.fillRect(R() * 1024, R() * 1024, 1 + R() * 4, 1 + R() * 2); }
+  for (let k = 0; k < 40; k++) { x.fillStyle = `rgba(94,67,48,${.05 + R() * .08})`; x.beginPath(); x.ellipse(R() * 1024, R() * 1024, 20 + R() * 60, 8 + R() * 20, R() * 3, 0, 7); x.fill(); }
+  return tekstur(c, [4, 6]); })();
+const mBatu = new THREE.MeshStandardMaterial({map: texBatu, bumpMap: texBatu, bumpScale: .06, roughness: .9, transparent: true});
+const mBatuGelap = new THREE.MeshStandardMaterial({map: texBatu, color: C('#B9A586'), bumpMap: texBatu, bumpScale: .06, roughness: .9, transparent: true});
+const mKapur = new THREE.MeshStandardMaterial({color: C(PAL.kapur), roughness: .5, transparent: true});
+function piramida(alas, tinggi, mat, x, z, tutup) {   // alas = sisi alas (m), tutup = fraksi tinggi yang masih berlapis kapur putih
+  const g = new THREE.Group(); const r = alas / Math.SQRT2;
+  const badan = new THREE.Mesh(new THREE.ConeGeometry(r, tinggi, 4, 1), mat);
+  badan.rotation.y = Math.PI / 4; badan.position.y = tinggi / 2; badan.castShadow = badan.receiveShadow = true; g.add(badan);
+  if (tutup) { const th = tinggi * tutup, tr = r * tutup * 1.01;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(tr, th, 4, 1), mKapur);
+    cap.rotation.y = Math.PI / 4; cap.position.y = tinggi - th / 2 + .3; cap.castShadow = cap.receiveShadow = true; g.add(cap); }
+  g.position.set(x, 0, z); PIR.add(g); return {g, badan}; }
+const KHUFU = piramida(230, 146.6, mBatu, 0, 0, .17);          // Khufu: 230 m, 146,6 m, tutup kapur 17%
+const KHAFRE = piramida(215, 143.5, mBatuGelap, -380, -300, .12); // Khafre: tutup kapur masih ada di puncaknya
+const MENKAURE = piramida(103, 65, mBatuGelap, 330, -420, 0);
+// ramp: kotak miring menempel sisi selatan-barat piramida Khufu (naik dari z≈200 di tanah ke y≈35 di dinding)
+const texRamp = texTanah.clone(); texRamp.repeat.set(2, 8); texRamp.needsUpdate = true;   // tekstur tanah yang sama, ulang lebih jarang
+const ramp = new THREE.Mesh(new THREE.BoxGeometry(40, 6, 151), new THREE.MeshStandardMaterial({map: texRamp, roughness: .95}));
+ramp.rotation.x = .30; ramp.position.set(-55, 22.5, 128); ramp.castShadow = false; ramp.receiveShadow = true; S.add(ramp);
+// blok di atas ramp (bergerak naik selama adegan 6)
+const mBlok = new THREE.MeshStandardMaterial({color: C(PAL.batu), roughness: .9});
+const BLOK_RAMP = [];
+for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(3.5, 2.2, 2.5), mBlok);
+  b.castShadow = b.receiveShadow = true; b.visible = false; S.add(b); BLOK_RAMP.push(b); }
+// tambang: singkapan batu + tumpukan blok di barat-daya (x 280, z 260)
+{ const mKarang = new THREE.MeshStandardMaterial({color: C(PAL.granit), roughness: 1, flatShading: true});
+  [[280, 260, 26, 12], [300, 245, 18, 9], [262, 278, 14, 7], [292, 282, 12, 6]].forEach(([x, z, r, h]) => {
+    const g = new THREE.ConeGeometry(r, h, 7, 2); const m = new THREE.Mesh(g, mKarang);
+    m.position.set(x, h / 2 - 1, z); m.scale.y = .7; m.castShadow = m.receiveShadow = true; S.add(m); });
+  const blok = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 1.5, 1.8), mBlok, 120), o = new THREE.Object3D();
+  for (let i = 0; i < 120; i++) { const lapis = i % 4, baris = (i / 4 | 0) % 10, kolom = (i / 40 | 0);
+    o.position.set(255 + kolom * 14 + (R() - .5) * 2, .8 + lapis * 1.55, 235 + baris * 3.4 + (R() - .5) * 1.5);
+    o.rotation.set(0, (R() - .5) * .12, 0); o.updateMatrix(); blok.setMatrixAt(i, o.matrix); }
+  blok.castShadow = blok.receiveShadow = true; S.add(blok); }
+// kota pekerja: rumah bata lumpur beratap datar di barat-daya piramida
+{ const rumah = new THREE.InstancedMesh(new THREE.BoxGeometry(5, 3, 4.5), new THREE.MeshStandardMaterial({color: C(PAL.rumah), roughness: 1}), 36);
+  const atap = new THREE.InstancedMesh(new THREE.BoxGeometry(5.4, .3, 4.9), new THREE.MeshStandardMaterial({color: C(PAL.pasirGelap), roughness: 1}), 36);
+  const o = new THREE.Object3D();
+  for (let i = 0; i < 36; i++) { const gx = -200 + (i % 6) * 11 + (R() - .5) * 4, gz = 150 + ((i / 6 | 0) * 11) + (R() - .5) * 4;
+    o.position.set(gx, 1.5, gz); o.rotation.set(0, (R() - .5) * .2, 0); o.updateMatrix(); rumah.setMatrixAt(i, o.matrix);
+    o.position.set(gx, 3.15, gz); o.updateMatrix(); atap.setMatrixAt(i, o.matrix); }
+  rumah.castShadow = rumah.receiveShadow = atap.castShadow = atap.receiveShadow = true; S.add(rumah, atap); }
+
+/* ============ [6] ELEMEN BERULANG ============ */
+// palem: batang + 7 daun per pohon (InstancedMesh), tersebar di kota, tepi Nil, dan kaki piramida
+const PALEM = [];
+{ const batang = new THREE.InstancedMesh(new THREE.CylinderGeometry(.22, .38, 9, 6), new THREE.MeshStandardMaterial({color: C('#7A5A38'), roughness: 1}), 28);
+  const daun = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 1.1), new THREE.MeshStandardMaterial({color: C(PAL.daun), roughness: .9, side: THREE.DoubleSide}), 28 * 7);
+  const o = new THREE.Object3D();
+  for (let i = 0; i < 28; i++) { let x, z; const zona = i % 3;
+    if (zona === 0) { x = -210 + R() * 90; z = 140 + R() * 90; } else if (zona === 1) { x = 380 + R() * 30; z = -300 + R() * 600; }
+    else { const a = R() * 6.28, d = 150 + R() * 110; x = Math.cos(a) * d; z = Math.sin(a) * d; if (Math.abs(x) < 40 && z > 100) z = -z; }
+    const s = .8 + R() * .5; PALEM.push([x, z, s]);
+    o.position.set(x, 4.5 * s, z); o.rotation.set(0, 0, (R() - .5) * .16); o.scale.setScalar(s); o.updateMatrix(); batang.setMatrixAt(i, o.matrix);
+    for (let k = 0; k < 7; k++) { const a = k / 7 * 6.28 + R() * .3;
+      o.position.set(x + Math.cos(a) * 1.5 * s, 9.2 * s, z + Math.sin(a) * 1.5 * s);
+      o.rotation.set(-.5 - R() * .3, -a + Math.PI / 2, 0); o.scale.setScalar(s); o.updateMatrix(); daun.setMatrixAt(i * 7 + k, o.matrix); } }
+  batang.castShadow = batang.receiveShadow = true; S.add(batang, daun); }
+// perahu di Nil: lambung + tiang + layar segitiga, hanyut pelan ke selatan
+const PERAHU = [];
+{ const mLambung = new THREE.MeshStandardMaterial({color: C('#5E4330'), roughness: .8});
+  const mLayar = new THREE.MeshStandardMaterial({color: C(PAL.layar), emissive: C('#9A8A6A'), emissiveIntensity: .5, roughness: .9, side: THREE.DoubleSide});
+  for (let i = 0; i < 3; i++) { const g = new THREE.Group();
+    const badan = new THREE.Mesh(new THREE.BoxGeometry(16, 1.4, 3.5), mLambung); badan.position.y = .4; g.add(badan);
+    const haluan = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3, 4), mLambung); haluan.rotation.z = -Math.PI / 2; haluan.position.set(9.5, .4, 0); g.add(haluan);
+    const tiang = new THREE.Mesh(new THREE.CylinderGeometry(.18, .22, 10, 8), mLambung); tiang.position.y = 5.5; g.add(tiang);
+    const layar = new THREE.Mesh(new THREE.PlaneGeometry(7, 9), mLayar); layar.position.set(-.5, 8, 0); layar.rotation.y = .5; g.add(layar);
+    g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+    g.position.set(560, -1.0, -400 + i * 320); g.scale.setScalar(2.2); S.add(g); PERAHU.push({g, off: 120 + i * 260}); } }
+// pekerja: siluet kecil tanpa wajah di kaki ramp + kota
+function gabung(daftar) { let n = 0; const bag = daftar.map(([g, m4, w]) => { g = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(m4); if (!g.attributes.normal) g.computeVertexNormals(); n += g.attributes.position.count; return [g, C(w)]; });
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), K = new Float32Array(n * 3); let o = 0;
+  bag.forEach(([g, c]) => { const k = g.attributes.position.count; P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); for (let i = 0; i < k; i++) K.set([c.r, c.g, c.b], (o + i) * 3); o += k; });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 3)); return g; }
+const PEKERJA = [];
+{ const g = gabung([[new THREE.CylinderGeometry(.24, .3, 1.3, 6), new THREE.Matrix4().makeTranslation(0, .65, 0), '#8A6F4D'], [new THREE.SphereGeometry(.22, 8, 6), new THREE.Matrix4().makeTranslation(0, 1.55, 0), '#5E4330']]);
+  const awak = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({vertexColors: true, roughness: 1}), 18), o = new THREE.Object3D();
+  for (let i = 0; i < 18; i++) { const diRamp = i < 12;
+    const x = diRamp ? -18 + R() * 36 : -200 + R() * 80, z = diRamp ? 195 + R() * 25 : 150 + R() * 70;
+    PEKERJA.push([x, z, R() * 6]); o.position.set(x, 0, z); o.scale.setScalar(.95 + R() * .15); o.rotation.y = R() * 6; o.updateMatrix(); awak.setMatrixAt(i, o.matrix); }
+  awak.castShadow = true; S.add(awak); }
+// burung: dua sayap segitiga, kepak = skala y bolak-balik (murah)
+const burungG = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -1.4, .5, -.25, -.1, 0, .35, 0, 0, 0, 1.4, .5, -.25, .1, 0, .35], 3)); burungG.computeVertexNormals();
+const burung = new THREE.InstancedMesh(burungG, new THREE.MeshBasicMaterial({color: C('#1c1a1e'), side: THREE.DoubleSide}), 14); S.add(burung);
+// debu di kaki ramp: titik dengan posisi analitis (fase = pecahan dari t)
+const NP = 600, percikG = new THREE.BufferGeometry(), percikP = new Float32Array(NP * 3), percikS = Array.from({length: NP}, () => [R(), R(), R(), R()]);
+percikG.setAttribute('position', new THREE.BufferAttribute(percikP, 3));
+const titikLembut = (() => { const c = kanvas(64, 64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const percik = new THREE.Points(percikG, new THREE.PointsMaterial({color: C('#D8C4A8'), size: .35, map: titikLembut, transparent: true, opacity: .45, depthWrite: false})); percik.frustumCulled = false; S.add(percik);
+
+/* ============ [7] ATMOSFER — KABUT BERGULUNG ============
+   Billboard instanced bertekstur fbm yang berputar & bergeser pelan. Pudar ke bawah (tak terpotong keras oleh tanah)
+   dan pudar dekat kamera. Berlapis: dekat piramida, tengah, cakrawala. */
+const asapTex = (() => { const n = 256, c = kanvas(n, n), x = c.getContext('2d'), d = x.createImageData(n, n), r = rng(77);
+  const g = Array.from({length: 4}, (_, o) => { const s = 4 << o; return {s, v: Array.from({length: (s + 1) * (s + 1)}, r)}; });
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let v = 0, a = .5; g.forEach(({s, v: L}) => { const fx = i / n * s, fy = j / n * s, ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy;
+      const at = (a2, b2) => L[(b2 % (s + 1)) * (s + 1) + a2 % (s + 1)]; v += a * lerp(lerp(at(ix, iy), at(ix + 1, iy), tx), lerp(at(ix, iy + 1), at(ix + 1, iy + 1), tx), ty); a *= .5; });
+    const rr = Math.hypot(i / n - .5, j / n - .5) * 2, k = (j * n + i) * 4; d.data[k] = d.data[k + 1] = d.data[k + 2] = 255; d.data[k + 3] = 255 * clamp((v - .28) * 2.6) * clamp(1 - rr * rr); }
+  x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); return t; })();
+const NKB = 90, kbG = new THREE.InstancedBufferGeometry(), kbQ = new THREE.PlaneGeometry(1, 1);
+kbG.index = kbQ.index; kbG.setAttribute('position', kbQ.attributes.position); kbG.setAttribute('uv', kbQ.attributes.uv);
+const kbA = new Float32Array(NKB * 4), kbB = new Float32Array(NKB * 4);
+for (let i = 0; i < NKB; i++) { let x, z, y, s; const lapis = i < 18 ? 0 : i < 60 ? 1 : 2;
+  const a = R() * 6.28;
+  if (lapis === 0) { const d = 130 + R() * 220; x = Math.cos(a) * d; z = Math.sin(a) * d; s = 22 + R() * 26; }
+  else if (lapis === 1) { const d = 400 + R() * 500; x = Math.cos(a) * d; z = Math.sin(a) * d; s = 50 + R() * 70; }
+  else { const d = 1000 + R() * 1200; x = Math.cos(a) * d; z = Math.sin(a) * d; s = 140 + R() * 180; }
+  y = s * (.04 + R() * .06); kbA.set([x, y, z, s], i * 4); kbB.set([R() * 6.28, (R() - .5) * .25, 1.2 + R() * 2.5, (lapis === 0 ? .32 : lapis === 1 ? .42 : .6) * (.6 + R() * .5)], i * 4); }
+kbG.setAttribute('aP', new THREE.InstancedBufferAttribute(kbA, 4)); kbG.setAttribute('aB', new THREE.InstancedBufferAttribute(kbB, 4)); kbG.instanceCount = NKB;
+const kabutM = new THREE.ShaderMaterial({transparent: true, depthWrite: false, uniforms: Object.assign({tA: {value: asapTex}}, UK, UL),
+  vertexShader: `attribute vec4 aP,aB;uniform float uT;varying vec2 vUv;varying vec3 vRel;varying float vA,vY;
+   void main(){vec3 c=aP.xyz+vec3(uT*aB.z,0.,uT*aB.z*.3);float r=aB.x+uT*aB.y;vec2 q=mat2(cos(r),-sin(r),sin(r),cos(r))*(uv-.5)+.5;vUv=q;
+    vec4 mv=viewMatrix*vec4(c,1.);vec2 o=position.xy*aP.w*vec2(2.1,.55);mv.xy+=o;
+    vRel=vec3(dot(viewMatrix[0].xyz,mv.xyz),dot(viewMatrix[1].xyz,mv.xyz),dot(viewMatrix[2].xyz,mv.xyz));vY=c.y+o.y;vA=aB.w;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader: `uniform sampler2D tA;varying vec2 vUv;varying vec3 vRel;varying float vA,vY;${GLSL_KABUT}
+   void main(){float a=texture2D(tA,vUv).a*vA*smoothstep(0.,7.,vY)*smoothstep(5.,16.,length(vRel));vec3 d=normalize(vRel);
+    vec3 col=mix(uKw*1.05,uKs*1.35,pow(max(dot(d,uSun),0.),3.));gl_FragColor=vec4(kabut(col,vRel*.6),a);}`});
+const kabutMesh = new THREE.Mesh(kbG, kabutM); kabutMesh.frustumCulled = false; kabutMesh.renderOrder = 5; S.add(kabutMesh);
+
+// bukit pasir jauh di cakrawala: siluet rendah dimakan kabut
+{ const mP = new THREE.MeshStandardMaterial({color: C('#8A6F4D'), roughness: 1, flatShading: true});
+  [[-1600, -2200, 700, 90], [-800, -2600, 500, 70], [-2400, -1400, 800, 110], [1200, -2400, 600, 80], [2400, 800, 700, 90]].forEach(([x, z, r, h]) => {
+    const g = new THREE.ConeGeometry(r, h, 18, 2); const m = new THREE.Mesh(g, mP);
+    m.position.set(x, h / 2 - 6, z); m.scale.z = .5; S.add(m); }); }
+
+/* ============ [8] SINAR-X ============
+   Kulit piramida memudar (opacity) + cangkang fresnel aditif + 3 ruangan bercahaya
+   (Kamar Raja, Kamar Ratu, Galeri Besar). depthTest:false supaya ruangan terlihat menembus dinding. */
+const XR = new THREE.Group(); PIR.add(XR); XR.renderOrder = 20;
+const cangkang = new THREE.Mesh(KHUFU.badan.geometry, new THREE.ShaderMaterial({transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: {uC: {value: C(PAL.sinarX)}, uK: {value: 0}},
+  vertexShader: 'varying vec3 vN,vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
+  fragmentShader: 'uniform vec3 uC;uniform float uK;varying vec3 vN,vV;void main(){float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.2);gl_FragColor=vec4(uC*(f*.6+.01)*uK*.6,1.);}'}));
+cangkang.rotation.y = Math.PI / 4; cangkang.position.y = 73.3; cangkang.renderOrder = 20; XR.add(cangkang);
+const KAMAR = [];
+function kamar(box, pos, rotX, muncul) {   // box [w,h,d], muncul = detik muncul relatif MOMEN.kamar
+  /* material per kamar (bukan bersama) supaya opacity naik berurutan, bukan serentak */
+  const isiMat = new THREE.MeshBasicMaterial({color: C(PAL.sinarX), transparent: true, opacity: 0, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide});
+  const garisMat = new THREE.LineBasicMaterial({color: C(PAL.sinarX).multiplyScalar(1.8), transparent: true, opacity: 0, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending});
+  const isi = new THREE.Mesh(new THREE.BoxGeometry(...box), isiMat);
+  isi.position.set(...pos); if (rotX) isi.rotation.x = rotX; isi.renderOrder = 21;
+  const garis = new THREE.LineSegments(new THREE.EdgesGeometry(isi.geometry), garisMat);
+  garis.position.copy(isi.position); if (rotX) garis.rotation.x = rotX; garis.renderOrder = 21;
+  XR.add(isi, garis); KAMAR.push({isi, garis, muncul}); }
+kamar([15, 8, 8], [0, 43, -8], 0, .2);        // Kamar Raja (granit) — diperbesar supaya terbaca dari jauh
+kamar([9, 7, 8], [0, 21, 6], 0, 1.1);           // Kamar Ratu
+kamar([12, 3, 60], [0, 30, 0], .45, 2.0);        // Galeri Besar (miring 26°)
+XR.visible = false;
+
+/* ============ [9] KAMERA ============
+   Titik kunci [detik, posisi, sasaran]. Hook rendah di kaki piramida → crane naik memperlihatkan
+   piramida UTUH + kompleks → satu gerak per adegan. Selalu bergerak. */
+const KUNCI = [[0, [95, 4, 280], [0, 60, 0]], [4, [120, 14, 250], [0, 65, 0]],
+  [16, [210, 110, 300], [0, 55, 0]], [31, [260, 45, 150], [280, 15, 250]],
+  [50, [400, 22, -180], [580, 0, -60]], [59, [380, 20, -150], [560, 0, -40]], [66, [-120, 20, 230], [-170, 6, 180]],
+  [77, [30, 12, 300], [-55, 15, 130]], [86, [60, 20, 290], [-55, 15, 130]], [94, [170, 90, 230], [0, 65, 0]],
+  [107, [280, 130, 320], [0, 45, 0]], [120, [320, 150, 360], [0, 40, 0]]];
+function catmull(a, b, c, d, k) { return b.map((_, i) => .5 * (2 * b[i] + (c[i] - a[i]) * k + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * k * k + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * k * k * k)); }
+function jalur(t, idx) { const n = KUNCI.length; let i = 0; while (i < n - 2 && t > KUNCI[i + 1][0]) i++;
+  const k = E.s(clamp((t - KUNCI[i][0]) / (KUNCI[i + 1][0] - KUNCI[i][0]))), g = j => KUNCI[clamp(j, 0, n - 1)][idx];
+  return catmull(g(i - 1), g(i), g(i + 1), g(i + 2), k); }
+function kamera(t) { const p = jalur(t, 1), s = jalur(t, 2);
+  cam.position.set(p[0] + nz(t * .5, 1) * .25, p[1] + nz(t * .6, 2) * .18, p[2] + nz(t * .5, 3) * .25);   // goyang genggam halus
+  cam.lookAt(s[0], s[1], s[2]); cam.updateMatrixWorld(); }
+
+/* ============ [10] TEKS ============ */
+const proyeksi = (x, y, z) => { const v = V3(x, y, z).project(cam); return [(v.x * .5 + .5) * W, (-v.y * .5 + .5) * H, v.z < 1]; };
+const proyeksiDunia = (x, y, z) => { const v = V3(x, y, z).project(cam); return [(v.x * .5 + .5) * W, (-v.y * .5 + .5) * H]; };
+const L_146 = label({dx: -170, dy: -120, teks: '146,6 m', warna: PAL.label, font: `'${FONT.judul}'`, ukuran: 64, tebal: 400});
+const L_KHUFU = label({dx: 150, dy: -160, teks: 'makam Firaun Khufu', warna: PAL.label, font: `'${FONT.judul}'`, ukuran: 58, tebal: 400});
+const L_BLOK = label({dx: -160, dy: -100, teks: '2,3 juta blok', warna: PAL.label, font: `'${FONT.judul}'`, ukuran: 64, tebal: 400});
+const L_TON = label({dx: 140, dy: -120, teks: '2,5 ton per blok', warna: PAL.label, font: `'${FONT.judul}'`, ukuran: 58, tebal: 400});
+const L_MERER = label({dx: -150, dy: -140, teks: 'Catatan Merer · 2013', warna: PAL.label, font: `'${FONT.judul}'`, ukuran: 58, tebal: 400});
+const L_PEKERJA = label({dx: 150, dy: -150, teks: '±10.000 pekerja', warna: PAL.label, font: `'${FONT.judul}'`, ukuran: 58, tebal: 400});
+const L_RAMP = label({dx: -170, dy: -110, teks: 'jalan miring (ramp)', warna: PAL.label, font: `'${FONT.judul}'`, ukuran: 58, tebal: 400});
+const L_LUNCUR = label({dx: 150, dy: -120, teks: 'kereta luncur', warna: PAL.label, font: `'${FONT.judul}'`, ukuran: 58, tebal: 400});
+const L_KAMAR = label({dx: 160, dy: -200, teks: 'Kamar Raja · granit', warna: PAL.sinarX, font: `'${FONT.judul}'`, ukuran: 58, tebal: 400});
+let subY = H * .7;
+
+/* ============ [11] SCENE ============ */
+const _o = new THREE.Object3D();
+function gambar(t) {
+  // --- dunia bergerak
+  UL.uT.value = t;
+  PERAHU.forEach(({g, off}, i) => { g.position.z = -400 + ((t * 4 + off) % 800); g.rotation.z = .02 * Math.sin(t * .8 + i * 2); g.rotation.x = .01 * Math.sin(t * .6 + i); });
+  BLOK_RAMP.forEach((b, i) => { const aktif = t > 76.9 && t < 94.2; b.visible = aktif;
+    if (aktif) { const p = ((t - 76.97) / 16.9 + i * .1) % .75;   // blok naik sampai menempel dinding (p≈.75), lalu kembali ke bawah
+      b.position.set(-55 + (i % 2 ? -7 : 7) + Math.sin(i * 3) * 2, 3 + p * 35, 200 - p * 148); b.rotation.y = (i % 2 ? -.06 : .06); } });
+  for (let i = 0; i < 14; i++) { const a = t * (.22 + hash(i) * .12) + i * .45, r = 30 + hash(i + 9) * 40;
+    _o.position.set(Math.cos(a) * r, 90 + hash(i + 3) * 40 + Math.sin(t + i) * 1.5, Math.sin(a) * r * .7); _o.rotation.set(0, -a, Math.sin(t * 2 + i) * .2);
+    _o.scale.set(1.3, Math.sin(t * 9 + i * 1.7) * 1.2, 1.3); _o.updateMatrix(); burung.setMatrixAt(i, _o.matrix); } burung.instanceMatrix.needsUpdate = true;
+  for (let i = 0; i < NP; i++) { const [a, b, c, d] = percikS[i], f = (t * (.9 + a * .6) + b) % 1, sisi = c < .5 ? -1 : 1, z0 = sisi * (2 + d * 5.5);
+    percikP[i * 3] = 2 + f * (3 + a * 4) - d * 3; percikP[i * 3 + 1] = .2 + f * (3.4 + b * 2.4) - f * f * (5 + c * 2); percikP[i * 3 + 2] = 200 + z0 + sisi * f * (3 + a * 5); }
+  percikG.attributes.position.needsUpdate = true;
+
+  // --- sinar-x (adegan 7): kulit memudar, ruangan muncul berurutan
+  const kx = sstep(MOMEN.sinarX, MOMEN.sinarX + .9, t) * (1 - sstep(107, 107.4, t));
+  XR.visible = kx > .002; mBatu.opacity = 1 - .55 * kx; mKapur.opacity = 1 - .55 * kx; mBatu.depthWrite = kx < .5; mKapur.depthWrite = kx < .5;
+  cangkang.material.uniforms.uK.value = kx;
+  KAMAR.forEach(({isi, garis, muncul}) => { const a = sstep(MOMEN.kamar + muncul, MOMEN.kamar + muncul + .5, t) * (1 - sstep(107, 107.4, t));
+    isi.visible = garis.visible = a > .01; isi.material.opacity = .5 * a; garis.material.opacity = 1.0 * a; });
+
+  // --- kamera, cahaya, render
+  kamera(t);
+  matahari.target.position.set(0, 10, 0); matahari.position.copy(ARAH_MATAHARI).multiplyScalar(300).add(matahari.target.position);
+  REN.setRenderTarget(RT); REN.render(S, cam);
+  pSalin.uniforms.t.value = RT.texture; lewat(pSalin, R2);
+  pTerang.uniforms.t.value = R2.texture; pTerang.uniforms.th.value = 1.0; lewat(pTerang, B4a); blur2(B4a, B4b, 1.2); blur2(B4a, B4b, 2.4);
+  pSalin.uniforms.t.value = B4a.texture; lewat(pSalin, B8a); blur2(B8a, B8b, 1.6); blur2(B8a, B8b, 3.2);
+  const [sx, sy] = proyeksiDunia(...ARAH_MATAHARI.clone().multiplyScalar(4000).add(cam.position).toArray()), arahK = V3(); cam.getWorldDirection(arahK);
+  const ry = .55 * sstep(.15, .6, arahK.dot(ARAH_MATAHARI));
+  if (ry > 0) { pTerang.uniforms.t.value = R2.texture; pTerang.uniforms.th.value = .55; lewat(pTerang, RSIN); pSinar.uniforms.t.value = RSIN.texture; pSinar.uniforms.sp.value.set(sx / W, 1 - sy / H); lewat(pSinar, RRAY); }
+  pSalin.uniforms.t.value = R2.texture; lewat(pSalin, RTS); blur2(RTS, RTSb, 1.5); blur2(RTS, RTSb, 2.5);
+  const [, fy] = proyeksi(0, 146.6, 0), U = AKHIR.uniforms;
+  Object.assign(U.tS, {value: RT.texture}); U.tB1.value = B4a.texture; U.tB2.value = B8a.texture; U.tR.value = RRAY.texture; U.tT.value = RTS.texture;
+  U.ry.value = ry; U.fok.value = 1 - fy / H; U.tilt.value = .5; U.ex.value = 1.12 - .14 * kx; U.bl.value = .55 + .25 * kx;
+  U.gelap.value = 1 - sstep(0, .45, t) * (1 - sstep(MOMEN.DUR - .35, MOMEN.DUR, t));   // masuk & keluar = dip ke gelap, bukan kilat putih
+  lewat(AKHIR, null);
+
+  // --- teks: judul, selubung, label menempel objek 3D, posisi subtitle mengikuti kaki piramida
+  const tj = $('#tJudul'); tj.style.top = (AMAN.atas + 70) + 'px'; tj.style.letterSpacing = lerp(.16, .07, E.out(seg(t, MOMEN.judulMasuk, MOMEN.judulMasuk + 2.4))) + 'em';
+  const aJ = seg(t, MOMEN.judulMasuk, MOMEN.judulMasuk + .5) * (1 - seg(t, MOMEN.judulKeluar, MOMEN.judulKeluar + .5));
+  Object.assign($('#vJudul').style, {top: (AMAN.atas - 60) + 'px', opacity: aJ});
+  const [x146, y146] = proyeksi(0, 146.6, 0); L_146.atur(t, MOMEN.label146, MOMEN.label146 + 3.4, x146, y146);
+  const [xKh, yKh] = proyeksi(0, 90, 0); L_KHUFU.atur(t, MOMEN.labelKhufu, MOMEN.labelKhufu + 3.2, xKh, yKh);
+  const [xBl, yBl] = proyeksi(40, 40, 100); L_BLOK.atur(t, MOMEN.labelBlok, MOMEN.labelBlok + 3.4, xBl, yBl);
+  const [xTn, yTn] = proyeksi(280, 8, 260); L_TON.atur(t, MOMEN.labelTon, MOMEN.labelTon + 3.2, xTn, yTn);
+  const [xMe, yMe] = proyeksi(560, 8, -60); L_MERER.atur(t, MOMEN.labelMerer, MOMEN.labelMerer + 3.2, xMe, yMe);
+  const [xPk, yPk] = proyeksi(-170, 10, 180); L_PEKERJA.atur(t, MOMEN.labelPekerja, MOMEN.labelPekerja + 3, xPk, yPk);
+  const [xRa, yRa] = proyeksi(-55, 25, 128); L_RAMP.atur(t, MOMEN.labelRamp, MOMEN.labelRamp + 3.2, xRa, yRa);
+  const [xLu, yLu] = proyeksi(-55, 4, 195); L_LUNCUR.atur(t, MOMEN.labelLuncur, MOMEN.labelLuncur + 3.2, xLu, yLu);
+  const [xKm, yKm] = proyeksi(0, 43, -8); L_KAMAR.atur(t, MOMEN.kamar, MOMEN.kamar + 3.4, xKm, yKm);
+  const wy = Math.max(...[[0, 0, 115], [80, 0, 100], [-80, 0, 100]].map(p => proyeksi(...p)[1])); subY = clamp(wy + 150, H * .6, AMAN.bawah - 70);
+  Object.assign($('#vSub').style, {top: (subY - 280) + 'px', opacity: t > .5 && t < 118.5 ? 1 : 0});
+}
+
+S.traverse(o => { if (o.material) [].concat(o.material).forEach(kabutkan); });   // semua material standar ikut kabut berarah
+
+const SCENE = {
+  dur: MOMEN.DUR,
+  kata: KATA,
+  sub: {gaya: 'polos', maks: 4, font: `800 60px '${FONT.sub}'`, warna: PAL.teks, aksen: PAL.aksen, kunci: ['seratus', 'khufu', 'juta', 'ton', 'merer', 'pekerja', 'miring', 'ruangan', 'tujuh'],
+        y: () => ({x: W / 2, y: subY})},
+  audio: {vo: [{src: 'assets/audio/vo-01.mp3', at: 0.4, teks: 'Empat ribu enam ratus tahun yang lalu, di tepi Sungai Nil, manusia membangun gunung dari batu. Setinggi seratus empat puluh enam meter. Tanpa mesin. Tanpa besi. Tanpa roda. Bagaimana caranya? Dan jawabannya ada pada tiga hal: batu, sungai, dan manusia.'},
+        {src: 'assets/audio/vo-02.mp3', at: 18.18, teks: 'Ini Piramida Giza, makam Firaun Khufu, raja Dinasti Keempat Mesir kuno. Dibangun sekitar tahun dua ribu enam ratus sebelum Masehi. Arsiteknya diduga Hemiunu, wazir Khufu. Selama lebih dari tiga ribu tujuh ratus tahun, inilah bangunan tertinggi di dunia.'},
+        {src: 'assets/audio/vo-03.mp3', at: 33.58, teks: 'Isinya dua juta tiga ratus ribu blok batu, berat total enam juta ton. Rata-rata satu blok dua setengah ton. Batu kapur diambil dari tambang di dekatnya, batu putih dari Tura, granit dari Aswan, delapan ratus kilometer ke selatan. Blok granit terbesar, untuk Kamar Raja, beratnya sampai delapan puluh ton.'},
+        {src: 'assets/audio/vo-04.mp3', at: 51.9, teks: 'Batu-batu itu diangkut perahu menyusuri Sungai Nil. Catatan seorang mandor bernama Merer, yang ditemukan tahun dua ribu tiga belas, mencatat pengiriman batu putih dari Tura ke Giza, berulang kali, selama berbulan-bulan.'},
+        {src: 'assets/audio/vo-05.mp3', at: 65.24, teks: 'Yang membangun bukan budak. Mereka pekerja Mesir, ribuan orang, tinggal di kota pekerja di dekat piramida. Mereka dibayar, diberi makan roti, daging, dan bir. Mereka bekerja bergiliran saat musim banjir. Perkiraan modern: sekitar sepuluh ribu pekerja.'},
+        {src: 'assets/audio/vo-06.mp3', at: 81.4, teks: 'Untuk menaikkan batu, mereka memakai jalan miring dari tanah dan bata. Blok diseret di atas kereta luncur, di atas pasir yang dibasahi air supaya licin. Dua puluh orang menarik satu blok, lapis demi lapis, makin tinggi. Satu blok setiap beberapa menit, hari demi hari.'},
+        {src: 'assets/audio/vo-07.mp3', at: 97.78, teks: 'Lapisan demi lapisan, piramida tumbuh. Puncaknya dilapisi batu kapur putih yang mengilap, memantulkan matahari. Di dalamnya ada tiga ruangan, termasuk Kamar Raja dari granit. Seluruhnya selesai dalam waktu sekitar dua puluh enam tahun.'},
+        {src: 'assets/audio/vo-08.mp3', at: 112.37, teks: 'Kini lapisan putihnya sudah hilang, tingginya tinggal seratus tiga puluh delapan meter. Tapi piramida ini tetap berdiri, satu-satunya dari Tujuh Keajaiban Dunia Kuno yang masih ada hingga hari ini.'}],
+  sfx: [], music: null},
+  muat: () => Promise.all([document.fonts.load(`600 100px '${FONT.judul}'`), document.fonts.load(`800 60px '${FONT.sub}'`)]),
+  build(tl) { grainOn(.06); wIn(tl, $('#tJudul'), MOMEN.judulMasuk, {st: .1, b: 16, d: .9}); wOut(tl, $('#tJudul'), MOMEN.judulKeluar); },
+  frame(t) { gambar(t); }
+};
+</script>
+<script>
+/* ---------- boot: timeline, audio pratinjau, autoplay + loop, penggeser debug, API render ---------- */
+(function(){
+const DUR=SCENE.dur;const tl=gsap.timeline({paused:true});
+if(SCENE.build)SCENE.build(tl);tl.set({},{},DUR);
+window.AUDIO_PLAN=Object.assign({dur:DUR,vo:[],sfx:[],music:null,loops:[]},SCENE.audio||{});
+subSiapkan(SCENE.kata||window.KATA,SCENE.sub);
+const P=window.AUDIO_PLAN,EV=[];const A=src=>{const a=new Audio(src);a.preload='auto';return a;};
+P.vo.forEach(v=>EV.push({at:v.at,el:A(v.src),vol:v.vol??1}));
+if(P.music)EV.push({at:P.music.at||0,el:A(P.music.src),vol:Math.min(1,P.music.vol??.15),music:1});
+P.sfx.forEach(s=>EV.push({at:s.at,el:A(s.src),vol:Math.min(1,s.vol??.5)}));
+let live=false,lastT=0;const dbgOn=q.has('debug');
+function frame(t){SCENE.frame&&SCENE.frame(t);subFrame(t);grainFrame(t);}
+tl.eventCallback('onUpdate',()=>{const t=tl.time();frame(t);
+  if(live&&!tl.paused())EV.forEach(e=>{if(e.at>=lastT&&e.at<t&&t-e.at<.25){e.el.volume=e.vol;e.el.currentTime=0;e.el.play().catch(()=>{});}});
+  lastT=t;if(dbgOn){$('#dScrub').value=t/DUR*1000;$('#dClock').textContent=t.toFixed(2);}});
+const stopAudio=()=>EV.forEach(e=>e.el.pause());
+function start(){stopAudio();lastT=-1;live=true;tl.play(0);}
+tl.eventCallback('onComplete',()=>start());
+async function seek(t){live=false;tl.pause(t,true);frame(t);if(SCENE.siap)await SCENE.siap(t);}
+window.MF={W,H,RASIO,DURATION:DUR,tl,ready:false,seek,play:start};
+addEventListener('keydown',e=>{if(/^[rR]$/.test(e.key))start();if(e.code==='Space'){e.preventDefault();if(tl.paused())tl.play();else{tl.pause();stopAudio();}}});
+if(dbgOn){$('#dbg').style.display='flex';const sc=$('#dScrub');sc.addEventListener('input',()=>{live=false;stopAudio();tl.pause();tl.time(sc.value/1000*DUR);frame(tl.time());});$('#dPlay').onclick=()=>{if(tl.paused()){live=true;lastT=tl.time();tl.play();}else{tl.pause();stopAudio();}};}
+const muatAwal=SCENE.muat?Promise.resolve(SCENE.muat()):Promise.resolve();
+Promise.all([document.fonts.ready,muatAwal]).then(()=>new Promise(r=>setTimeout(r,80))).then(()=>{
+  try{tl.pause(0,true);frame(0);}catch(err){__errs.push('frame(0): '+String(err&&err.stack||err));}window.MF.ready=true;
+  if(q.has('t')){seek(parseFloat(q.get('t'))||0);return;}
+  if(q.has('clean'))return;
+  const probe=EV.find(e=>e.music)||EV[0];if(!probe){start();return;}
+  probe.el.volume=0;probe.el.play().then(()=>{probe.el.pause();start();}).catch(()=>{const go=()=>{removeEventListener('pointerdown',go);removeEventListener('keydown',go);start();};addEventListener('pointerdown',go);addEventListener('keydown',go);});
+});
+})();
+</script>
+</body>
+</html>

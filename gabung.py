@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Gabung 4 potongan Video + campur audio VO jadi satu MP4.
+"""Gabung N potongan Video + campur audio VO jadi satu MP4.
 
 Dipakai job `gabung` di GitHub Actions (render.yml), tapi bisa
-juga jalan di VM: potongan part-00..part-03.mp4 harus sudah ada.
+juga jalan di VM: potongan part-0..part-(N-1).mp4 harus sudah ada.
+N dihitung dari durasi: N = ceil(durasi / 15) — 60 dtk = 4 potong,
+120 dtk = 8 potong.
 
     python3 gabung.py <proyek> <durasi-detik> <folder-parts> <out.mp4>
 
@@ -12,7 +14,7 @@ Cara kerja (memakai ulang fungsi render.py, bukan duplikat logika):
      (offset tiap klip VO dari SCENE.audio di scene.html).
   3. campur_audio() racik VO (+ musik/SFX bila ada) jadi .mix.m4a full durasi,
      loudness -15 LUFS — sama persis seperti render lokal.
-  4. ffmpeg concat demuxer gabung 4 potongan sunyi (codec sama semua:
+  4. ffmpeg concat demuxer gabung N potongan sunyi (codec sama semua:
      libx264 CRF 18, 1080x1920, 30 fps) tanpa re-encode, lalu mux audio.
 
 Butuh: render.py + folder lib/ (assets/mesin/core.html,
@@ -20,12 +22,11 @@ assets/vendor/gsap.min.js + three.min.js) di direktori yang sama,
 Chrome (google-chrome) + ffmpeg di PATH.
 """
 import importlib.util
+import math
 import pathlib
 import shutil
 import subprocess
 import sys
-
-JUMLAH_PART = 4
 
 
 def muat_mfchunk():
@@ -41,13 +42,15 @@ def main():
     mf = muat_mfchunk()
     p = mf.proyek_dari(proyek)
     ff = mf.cari_ffmpeg()
+    jumlah_part = math.ceil(durasi / 15)
+    print(f"durasi {durasi} dtk -> {jumlah_part} potongan @15 dtk")
 
-    parts = [parts_dir / f"part-{i}" / f"part-0{i}.mp4" for i in range(JUMLAH_PART)]
-    # download-artifact menaruh tiap artifact di subfolder part-N/part-0N.mp4;
-    # terima juga layout datar parts/part-0N.mp4 (dipakai bila dijalankan lokal).
+    parts = [parts_dir / f"part-{i}" / f"part-{i}.mp4" for i in range(jumlah_part)]
+    # download-artifact menaruh tiap artifact di subfolder part-N/part-N.mp4;
+    # terima juga layout datar parts/part-N.mp4 (dipakai bila dijalankan lokal).
     for i, pt in enumerate(parts):
         if not pt.exists():
-            datar = parts_dir / f"part-0{i}.mp4"
+            datar = parts_dir / f"part-{i}.mp4"
             if datar.exists():
                 parts[i] = datar
             else:
