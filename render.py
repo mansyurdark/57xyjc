@@ -234,6 +234,104 @@ def cmd_baru(a):
     rakit(p)
     print(f'proyek dibuat: {p}\n  scene.html dari {src.relative_to(SKILL)} · rasio {a.rasio}\n  buka index.html di browser untuk melihat.')
 
+# ---------------------------------------------------------------- sinkron Motions
+# Satu sumber kata: kata.js FINAL dari VO asli (window.KATA). Lihat lib/sinkron.js
+# di app Motions — logika ini HARUS tetap sama di kedua tempat.
+def _akhir_titik_koma(s, i):
+    dp = dk = dkur = 0; st = None; esc = False
+    for j in range(i, len(s)):
+        c = s[j]
+        if st:
+            if esc: esc = False
+            elif c == '\\': esc = True
+            elif c == st: st = None
+            continue
+        if c in "'\"`": st = c; continue
+        if c == '(': dp += 1
+        elif c == ')': dp -= 1
+        elif c == '[': dk += 1
+        elif c == ']': dk -= 1
+        elif c == '{': dkur += 1
+        elif c == '}': dkur -= 1
+        elif c == ';' and dp == 0 and dk == 0 and dkur == 0: return j
+    return -1
+
+def _tutup_kurung(s, i):
+    d = 0; st = None; esc = False
+    for j in range(i, len(s)):
+        c = s[j]
+        if st:
+            if esc: esc = False
+            elif c == '\\': esc = True
+            elif c == st: st = None
+            continue
+        if c in "'\"`": st = c; continue
+        if c == '[': d += 1
+        elif c == ']':
+            d -= 1
+            if d == 0: return j
+    return -1
+
+def bersihkan_sinkron(src):
+    """Hapus kata inline + cutoff subtitle absolut. Kembalikan (src, perubahan)."""
+    ubah = []
+    out = src
+    m = re.search(r'const\s+KATA\s*=', out)
+    if m:
+        eq = out.index('=', m.start())
+        ak = _akhir_titik_koma(out, eq + 1)
+        if ak > 0 and out[eq + 1:ak].strip() != 'window.KATA':
+            out = out[:m.start()] + 'const KATA = window.KATA;' + out[ak + 1:]
+            ubah.append('const KATA perkiraan -> window.KATA')
+    while True:
+        m = re.search(r'kata\s*:\s*\[', out)
+        if not m: break
+        buka = out.index('[', m.start())
+        tutup = _tutup_kurung(out, buka)
+        if tutup < 0: break
+        akhir = tutup + 1
+        while True:
+            mm = re.match(r'\s*\.\s*(map|filter|slice)\s*\(', out[akhir:])
+            if not mm: break
+            bp = out.index('(', akhir); d = 0; st = None; esc = False; j = bp
+            while j < len(out):
+                c = out[j]
+                if st:
+                    if esc: esc = False
+                    elif c == '\\': esc = True
+                    elif c == st: st = None
+                elif c in "'\"`": st = c
+                elif c == '(': d += 1
+                elif c == ')':
+                    d -= 1
+                    if d == 0: break
+                j += 1
+            if j >= len(out): break
+            akhir = j + 1
+        out = out[:m.start()] + 'kata: null' + out[akhir:]
+        ubah.append('kata: [...] inline -> kata:null')
+    if re.search(r'\bkata\s*:\s*KATA\b', out):
+        out = re.sub(r'\bkata\s*:\s*KATA\b', 'kata: null', out)
+        ubah.append('kata: KATA -> kata:null')
+    dinamis = '(window.KATA[window.KATA.length-1].t1 + 0.35)'
+    baris = out.split('\n')
+    for i, b in enumerate(baris):
+        if ('vSub' in b or 'mfSub' in b) and 'opacity' in b and re.search(r't\s*<\s*\d', b):
+            nb = re.sub(r't\s*<\s*\d+(?:\.\d+)?', 't < ' + dinamis, b)
+            if nb != b:
+                baris[i] = nb
+                ubah.append('cutoff subtitle absolut -> dinamis (kataTerakhir.t1 + 0,35)')
+    out = '\n'.join(baris)
+    return out, ubah
+
+def verifikasi_sinkron(html):
+    """(e) pasca-rakit: kata: inline (di luar komentar blok) = 0, cutoff subtitle = 0."""
+    bersih = re.sub(r'/\*[\s\S]*?\*/', '', html)
+    kata_inline = len(re.findall(r'\bkata\s*:(?!\s*null\b)', bersih))
+    cutoff = sum(1 for b in bersih.split('\n')
+                 if ('vSub' in b or 'mfSub' in b) and 'opacity' in b and re.search(r't\s*<\s*\d', b))
+    return kata_inline, cutoff
+
 
 def rakit(p):
     if not (p / 'scene.html').exists():
@@ -241,6 +339,10 @@ def rakit(p):
             return p / 'index.html'          # proyek tanpa scene.html (mis. Paket Template): pakai index.html apa adanya
         sys.exit(f'Tidak ada scene.html atau index.html di {p}')
     src = (p / 'scene.html').read_text(encoding='utf-8')
+    # Sinkron Motions: kata.js final satu-satunya sumber kata; tolak cutoff absolut.
+    src, _ub = bersihkan_sinkron(src)
+    if _ub:
+        print('  sinkron:', '; '.join(_ub))
     for tanda in ['<!--@HEAD-->', '<!--@BODY-->', '<!--@SCRIPT-->']:
         if tanda not in src:
             sys.exit(f'scene.html tidak punya penanda {tanda}.')
@@ -266,6 +368,9 @@ def rakit(p):
         if url in out and src_lib.exists():
             shutil.copyfile(src_lib, p / nama)
             out = out.replace(url, nama)
+    _ki, _co = verifikasi_sinkron(out)
+    if _ki or _co:
+        sys.exit(f'Verifikasi sinkron GAGAL: kata: inline={_ki}, cutoff subtitle absolut={_co} — render DITOLAK.')
     (p / 'index.html').write_text(out, encoding='utf-8')
     return p / 'index.html'
 
