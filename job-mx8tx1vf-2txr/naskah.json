@@ -1,0 +1,37 @@
+{
+ "judul": "Bagaimana pesawat penumpang bisa terbang?",
+ "adegan": [
+  {
+   "teks": "Kok pesawat penumpang besar yang beratnya ratusan ton bisa melayang tinggi di udara, padahal besi tidak bisa mengapung?",
+   "gambar": "Bandara isometrik, pesawat penumpang putih di landasan, langit biru"
+  },
+  {
+   "teks": "Rahasianya ada di dua hal: sayap besar yang mengangkat badan pesawat, dan mesin jet yang kuat mendorongnya ke depan.",
+   "gambar": "Kamera menyelam ke mesin jet di bawah sayap"
+  },
+  {
+   "teks": "Mesin jet bekerja dengan mengisap udara dari depan, lalu menekannya dengan kipas dan kompresor berlapis sampai sangat padat.",
+   "gambar": "Mesin jet utuh di studio, kipas besar di depan berputar"
+  },
+  {
+   "teks": "Udara yang sudah padat itu dicampur bahan bakar, lalu dibakar di dalam ruang bakar yang panasnya luar biasa.",
+   "gambar": "Mesin dibelah, ruang bakar menyala oranye"
+  },
+  {
+   "teks": "Gas panas hasil pembakaran menyembur ke belakang dengan sangat kencang, dan dorongannya yang kuat mendorong pesawat maju.",
+   "gambar": "Gas panas menyembur ke belakang, turbin berputar"
+  },
+  {
+   "teks": "Sementara itu sayap membelah udara yang datang menjadi dua aliran, satu lewat atas sayap, satu lewat bawah.",
+   "gambar": "Penampang sayap, dua aliran udara atas dan bawah"
+  },
+  {
+   "teks": "Aliran di atas sayap bergerak jauh lebih cepat, tekanannya turun, dan tekanan dari bawah pun mengangkat sayap ke atas.",
+   "gambar": "Aliran atas lebih cepat, panah angkat ke atas"
+  },
+  {
+   "teks": "Jadi, mesin mendorong pesawat ke depan, sayap mengangkatnya ke atas, dan akhirnya pesawat seberat ratusan ton pun terbang.",
+   "gambar": "Kembali ke bandara, pesawat lepas landas"
+  }
+ ]
+}
