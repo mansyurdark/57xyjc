@@ -1,0 +1,37 @@
+{
+ "judul": "Kenapa pesawat busa terbang?",
+ "adegan": [
+  {
+   "teks": "Kenapa pesawat busa bisa terbang jauh, padahal dia tidak punya mesin, baling-baling, atau baterai sama sekali?",
+   "gambar": "Taman dari atas: pesawat busa biru-putih tergeletak di atas meja piknik kayu, rumput hijau di sekelilingnya."
+  },
+  {
+   "teks": "Jawabannya ada di dua hal: sayapnya yang lebar dan melengkung, dan badannya yang terbuat dari busa yang sangat ringan.",
+   "gambar": "Kamera menyelam ke meja, lingkaran zoom membuka studio gelap; pesawat busa utuh melayang, label sayap, ekor, dan badan busa muncul."
+  },
+  {
+   "teks": "Kita belah sayapnya dan lihat penampangnya: bagian atasnya melengkung, sementara bagian bawahnya hampir rata.",
+   "gambar": "Sayap kanan terangkat dan memudar; bidang potong menyapu dan membelah sayap kiri."
+  },
+  {
+   "teks": "Bentuk melengkung itu yang membuat udara di atas sayap mengalir lebih cepat daripada udara di bawah sayap.",
+   "gambar": "Penampang airfoil kuning terlihat; butir udara bercahaya mulai mengalir di atas dan di bawah sayap."
+  },
+  {
+   "teks": "Udara yang mengalir cepat tekanannya menjadi kecil, udara yang mengalir lambat tekanannya besar, dan selisih itu mengangkat sayap ke atas.",
+   "gambar": "Aliran atas bergerak lebih cepat, label \"udara cepat, tekanan kecil\" dan \"udara lambat, tekanan besar\"."
+  },
+  {
+   "teks": "Itulah gaya angkat: sayap membelokkan udara ke bawah, dan udara membalas dengan mendorong pesawat ke atas.",
+   "gambar": "Panah cahaya besar menunjuk ke atas dari sayap, panah kecil menunjuk ke bawah; label besar \"GAYA ANGKAT\"."
+  },
+  {
+   "teks": "Karena badannya busa yang ringan sekali, gaya angkat yang kecil pun sudah cukup untuk menahan pesawat melayang di udara.",
+   "gambar": "Pesawat utuh lagi, melayang pelan; label ekor stabil dan badan busa ringan."
+  },
+  {
+   "teks": "Sementara itu ekornya menjaga pesawat tetap lurus dan stabil, sampai kecepatannya habis dan dia mendarat dengan lembut di rumput.",
+   "gambar": "Lingkaran menutup kembali ke taman; pesawat meluncur di atas rumput dan mendarat dengan lembut."
+  }
+ ]
+}
