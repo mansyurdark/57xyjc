@@ -363,7 +363,8 @@ def rakit(p):
            .replace('{{HEAD}}', head).replace('{{BODY}}', body).replace('{{SCRIPT}}', script))
     # pustaka dipakai dari salinan lokal (assets/vendor) supaya jalan tanpa internet (mis. sandbox Claude di HP)
     for url, nama in (('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js', 'gsap.min.js'),
-                      ('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'three.min.js')):
+                      ('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'three.min.js'),
+                      ('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js', 'GLTFLoader.js')):
         src_lib = SKILL / 'assets' / 'vendor' / nama
         if url in out and src_lib.exists():
             shutil.copyfile(src_lib, p / nama)
