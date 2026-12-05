@@ -1,0 +1,37 @@
+{
+ "judul": "Cara AC Kamar Mendinginkan Ruangan",
+ "adegan": [
+  {
+   "teks": "Kok kamar bisa tetap dingin dan sejuk sepanjang hari, padahal di luar sana panas terik menyengat?",
+   "gambar": "Kamar tidur isometrik, AC split putih di dinding, udara panas di luar jendela"
+  },
+  {
+   "teks": "Jawabannya ada di kotak putih yang menempel di dinding itu, jadi kita zoom masuk ke AC split kamar ini.",
+   "gambar": "Kamera menyelam lewat lingkaran zoom ke unit dalam AC di dinding"
+  },
+  {
+   "teks": "Panel depannya dilepas, lalu unitnya dibelah, supaya semua isi di dalamnya terlihat jelas satu per satu.",
+   "gambar": "Panel depan unit dalam dilepas lalu dibelah, isi dalamnya terlihat"
+  },
+  {
+   "teks": "Di dalam ada kumparan dingin dari pipa tembaga bersirip aluminium, dan kipas panjang yang memutar udara di bawahnya.",
+   "gambar": "Kumparan dingin bersirip dan kipas panjang di dalam unit dalam"
+  },
+  {
+   "teks": "Udara hangat kamar disedot masuk dari atas, lalu panasnya pindah ke cairan pendingin yang mengalir di dalam kumparan.",
+   "gambar": "Udara hangat disedot masuk, panas pindah ke cairan pendingin bercahaya di kumparan"
+  },
+  {
+   "teks": "Cairan itu mengalir lewat dua pipa tembaga di dalam dinding, menuju unit luar yang berdiri di balik tembok.",
+   "gambar": "Cairan mengalir lewat pipa tembaga ke unit luar; kompresor dan kondensor terlihat"
+  },
+  {
+   "teks": "Di luar, kompresor menekannya jadi uap panas, lalu kipas besar membuang panas itu ke udara luar yang bebas.",
+   "gambar": "Kipas luar membuang panas, cairan dingin kembali, udara sejuk ditiup ke kamar"
+  },
+  {
+   "teks": "Jadi AC tidak menciptakan dingin dari nol, ia hanya memindahkan panas dari kamar ke luar rumah, terus-menerus.",
+   "gambar": "Kamera kembali ke dunia kamar, udara sejuk mengalir, suhu ruangan 24 derajat"
+  }
+ ]
+}
