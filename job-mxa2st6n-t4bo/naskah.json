@@ -1,0 +1,37 @@
+{
+ "judul": "Bagaimana Pesawat Penumpang Bisa Terbang?",
+ "adegan": [
+  {
+   "teks": "Pernah kepikiran nggak, kenapa pesawat penumpang yang beratnya puluhan ton ini bisa terbang dan melayang di langit?",
+   "gambar": "Hook: diorama apron bandara, pesawat penumpang parkir di depan terminal; kamera ortografik jauh"
+  },
+  {
+   "teks": "Jawabannya ada di sayapnya. Ayo kita belah pesawat ini dan lihat cara kerjanya dari dekat.",
+   "gambar": "Kamera menyelam ke sayap pesawat, lingkaran zoom membuka studio; sayap + mesin jet utuh"
+  },
+  {
+   "teks": "Di dalam sayap ada rangka aluminium yang kuat, tangki bahan bakar, dan di bawahnya mesin jet yang besar.",
+   "gambar": "Panel atas sayap terangkat, isi sayap terlihat: rangka, tangki, mesin jet di bawah"
+  },
+  {
+   "teks": "Sayap pesawat tidak rata. Bagian atasnya melengkung, sedangkan bagian bawahnya hampir datar seperti papan.",
+   "gambar": "Bidang potong menyapu, penampang sayap terbuka: profil melengkung di atas, datar di bawah"
+  },
+  {
+   "teks": "Saat pesawat melaju kencang di landasan, udara di atas sayap bergerak lebih cepat, sehingga tekanannya turun.",
+   "gambar": "Aliran udara bercahaya mengalir cepat di atas sayap, label tekanan rendah"
+  },
+  {
+   "teks": "Sementara itu, udara di bawah sayap bergerak lebih lambat, jadi tekanannya tetap besar dan menekan sayap dari bawah.",
+   "gambar": "Aliran udara mengalir lambat di bawah sayap, label tekanan tinggi"
+  },
+  {
+   "teks": "Selisih tekanan antara atas dan bawah ini mendorong sayap ke atas. Dorongan itulah yang disebut gaya angkat.",
+   "gambar": "Panah gaya angkat tumbuh ke atas dari sayap, angka 800 km/jam berjalan"
+  },
+  {
+   "teks": "Mesin jet mendorong pesawat sampai sekitar delapan ratus kilometer per jam, lalu gaya angkat mengalahkan berat pesawat dan pesawat pun lepas landas.",
+   "gambar": "Lingkaran menutup kembali ke dunia; pesawat melaju di landasan lalu lepas landas"
+  }
+ ]
+}
